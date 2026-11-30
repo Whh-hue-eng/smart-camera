@@ -16,7 +16,7 @@ const CONFIG = {
   //   https 页面 → wss://<主机>:8444   （手机用，https 页面禁止连 ws）
   // 也可写死，或用 URL 参数 ?ws=wss://... 临时覆盖。
   WS_URL: "",
-  WS_PORT: 8000,
+  WS_PORT: 8001,   // 让开 8000：那是新的指令解析服务（HTTP）
   WSS_PORT: 8444,
   WS_RECONNECT_MS: 1500,
   AUTO_START_ON_CONNECT: true // 连上后端后自动开始每 1.8 秒分析一次
@@ -1423,63 +1423,144 @@ function bindEvents() {
     return { type: "unknown" };
   }
 
-  function runCommand(text) {
-    const cmd = parseCommand(text);
-    if (!cmd) return;
+  // ============================================================
+  // 原子操作：本地识别与后端返回共用同一套，避免两处逻辑漂移
+  // ============================================================
+  function applyUndo() {
+    const prev = cmdHistory.pop();
+    if (!prev) { showToast("没有可撤销的操作"); return false; }
+    restoreSnapshot(prev);
+    showToast("已撤销上一步");
+    return true;
+  }
 
-    if (cmd.type === "undo") {
-      const prev = cmdHistory.pop();
-      if (!prev) { showToast("没有可撤销的操作"); return; }
-      restoreSnapshot(prev);
-      showToast("已撤销上一步");
-      return;
+  function applyReset() {
+    rememberParams();
+    state.targetBrightness = 1.0;
+    state.targetSaturation = 1.0;
+    state.targetContrast = 1.0;
+    state.targetTemperature = 0.0;
+    // 滤镜也回「自然」，否则复位后画面仍是日系/黑白，用户会以为没生效。
+    // 直接改 state 而不点按钮，避免触发 applyBackendPayload 把参数又覆盖回去。
+    state.filterKey = "natural";
+    document.querySelectorAll(".filter-pill").forEach((el) => {
+      el.classList.toggle("active", el.dataset.filter === "natural");
+    });
+    setManualLock(false);
+    refreshTuneButtons();
+    showToast("已复位");
+    return true;
+  }
+
+  function applyFilterKey(key) {
+    const pill = document.querySelector('.filter-pill[data-filter="' + key + '"]');
+    if (!pill || pill.classList.contains("active")) return false;
+    rememberParams();
+    pill.click();
+    return true;
+  }
+
+  /**
+   * 改一个参数。delta 是带符号的实际步长（0.3 / -0.25），
+   * 本地按程度词算出来，后端直接给数值，两者都走这里。
+   */
+  function applyParamDelta(target, delta) {
+    const cfg = TUNE_CFG[target];
+    if (!cfg) return false;
+    const next = Math.max(cfg.min, Math.min(cfg.max, state[cfg.key] + delta));
+    if (Math.abs(next - state[cfg.key]) < 1e-6) {
+      showToast(cfg.label + "已到边界");
+      return false;
     }
+    rememberParams();
+    state[cfg.key] = next;
+    setManualLock(true);
+    refreshTuneButtons();
+    if (cfg.key === "targetBrightness") sliderBright.value = next.toFixed(2);
+    if (cfg.key === "targetSaturation") sliderSat.value = next.toFixed(2);
+    showToast(cfg.label + " " + next.toFixed(2));
+    return true;
+  }
 
-    if (cmd.type === "reset") {
-      rememberParams();
-      state.targetBrightness = 1.0;
-      state.targetSaturation = 1.0;
-      state.targetContrast = 1.0;
-      state.targetTemperature = 0.0;
-      // 滤镜也回「自然」，否则复位后画面仍是日系/黑白，用户会以为没生效。
-      // 直接改 state 而不点按钮，避免触发 applyBackendPayload 把参数又覆盖回去。
-      state.filterKey = "natural";
-      document.querySelectorAll(".filter-pill").forEach((el) => {
-        el.classList.toggle("active", el.dataset.filter === "natural");
+  // ============================================================
+  // 后端兜底：本地关键词认不出的句子，交给 Qwen 理解
+  // 默认打同主机 8000 端口；云端用 Nginx 反代时可传 ?api=/api
+  // ============================================================
+  const API_BASE = (() => {
+    const custom = new URLSearchParams(location.search).get("api");
+    if (custom) return custom.replace(/\/$/, "");
+    return `${location.protocol}//${location.hostname}:8000`;
+  })();
+
+  let backendOnline = null;   // null 未知 / true 通 / false 不通
+
+  async function askBackend(text) {
+    try {
+      const resp = await fetch(`${API_BASE}/interpret`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+        signal: AbortSignal.timeout(3000),
       });
-      setManualLock(false);
-      refreshTuneButtons();
-      showToast("已复位");
-      return;
-    }
-
-    if (cmd.type === "filter") {
-      const pill = document.querySelector('.filter-pill[data-filter="' + cmd.key + '"]');
-      if (pill && !pill.classList.contains("active")) {
-        rememberParams();
-        pill.click();
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const data = await resp.json();
+      backendOnline = true;
+      if (data && data.ok && data.command) {
+        addLog?.(`AI 理解（${data.elapsed_ms}ms）：${JSON.stringify(data.command)}`, "ok");
+        return data.command;
       }
-      return;
+      addLog?.(`AI 也没听懂：${text}`, "warn");
+      return null;
+    } catch (err) {
+      if (backendOnline !== false) {
+        backendOnline = false;
+        addLog?.("后端不可用，已退回本地规则：" + (err && err.message ? err.message : "连接失败"), "warn");
+      }
+      return null;
     }
+  }
 
+  function executeRemoteCommand(cmd) {
     if (cmd.type === "param") {
-      const cfg = TUNE_CFG[cmd.key];
-      if (!cfg) return;
-      const step = CMD_STEPS[cmd.key][cmd.magnitude];
-      const next = Math.max(cfg.min, Math.min(cfg.max, state[cfg.key] + cmd.dir * step));
-      if (Math.abs(next - state[cfg.key]) < 1e-6) {
-        showToast(cfg.label + "已到边界");
-        return;
-      }
-      rememberParams();
-      state[cfg.key] = next;
-      setManualLock(true);
-      refreshTuneButtons();
-      if (cfg.key === "targetBrightness") sliderBright.value = next.toFixed(2);
-      if (cfg.key === "targetSaturation") sliderSat.value = next.toFixed(2);
-      showToast(cfg.label + " " + next.toFixed(2));
-      return;
+      return applyParamDelta(cmd.target, cmd.delta);
     }
+    if (cmd.type === "style") {
+      return applyFilterKey(cmd.preset);
+    }
+    if (cmd.type === "undo") return applyUndo();
+    if (cmd.type === "reset") return applyReset();
+    if (cmd.type === "edit") {
+      // 修图能力还没接（需要 SAM2 + Flux），先如实告知
+      showToast("修图功能开发中：已识别为「" + (cmd.op === "remove" ? "去除" : "调整") + "」");
+      addLog?.(`收到编辑指令，但 {} 尚未接入：${JSON.stringify(cmd)}`, "warn");
+      return false;
+    }
+    return false;
+  }
+
+  /**
+   * 指令入口：本地先行，认不出再问后端。
+   * 本地命中的一律 0 延迟，只有复杂句子才付 500ms 的模型推理。
+   */
+  async function runCommand(text) {
+    const local = parseCommand(text);
+
+    if (local && local.type !== "unknown") {
+      if (local.type === "undo") return applyUndo();
+      if (local.type === "reset") return applyReset();
+      if (local.type === "filter") return applyFilterKey(local.key);
+      if (local.type === "param") {
+        const step = CMD_STEPS[local.key][local.magnitude];
+        return applyParamDelta(local.key, local.dir * step);
+      }
+    }
+
+    // 本地认不出 → 交给模型
+    setCmdHint("正在理解…", "#8fe3b0");
+    const remote = await askBackend(text);
+    setCmdHint(CMD_HINT_DEFAULT, "");
+
+    if (remote && executeRemoteCommand(remote) !== false) return;
 
     showToast("没听懂，试试「亮一点」「太黄了」「黑白」");
     addLog?.("指令未识别：" + text, "warn");
