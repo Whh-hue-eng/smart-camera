@@ -248,9 +248,19 @@ def do_edit_auto(req: EditAutoRequest):
     preview[merged] = preview[merged] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
     preview = np.clip(preview, 0, 255).astype(np.uint8)
 
-    op = "blur" if req.op == "blur" else "remove"
+    # 面积策略：小的删除，大的虚化。
+    # 一次删掉画面 40% 的内容，SDXL 要凭空造一大片场景，必然糊；
+    # 而虚化在视觉上更接近真实的大光圈效果，也更稳。
+    mask_ratio = float(merged.mean())
+    actual_op = req.op
+    auto_note = ""
+    if req.op == "remove" and mask_ratio > 0.15:
+        actual_op = "blur"
+        auto_note = f"选中面积 {mask_ratio*100:.0f}%，已自动改为虚化（更自然）"
+        LOGGER.info("面积 %.1f%% 超过阈值，自动改为虚化", 100 * mask_ratio)
+
     try:
-        out = inpaint.run(img, merged, op, req.description)
+        out = inpaint.run(img, merged, actual_op, req.description)
     except Exception as exc:
         LOGGER.exception("自动编辑失败")
         return EditAutoResponse(
@@ -262,8 +272,8 @@ def do_edit_auto(req: EditAutoRequest):
 
     elapsed = int((time.time() - t0) * 1000)
     LOGGER.info(
-        "自动编辑完成 | %d 个目标 | 面积 %.1f%% | %d ms",
-        len(targets), 100 * merged.mean(), elapsed,
+        "自动编辑完成 | %d 个目标 | 面积 %.1f%% | 实际动作 %s | %d ms",
+        len(targets), 100 * mask_ratio, actual_op, elapsed,
     )
     return EditAutoResponse(
         ok=True,
@@ -274,6 +284,7 @@ def do_edit_auto(req: EditAutoRequest):
         kept_main=main,
         removed_count=len(targets),
         elapsed_ms=elapsed,
+        message=auto_note,
     )
 
 

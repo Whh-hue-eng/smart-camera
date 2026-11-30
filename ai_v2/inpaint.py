@@ -127,8 +127,16 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
     # 虚化不需要生成模型，直接对掩码区域做高斯模糊
     if op == "blur":
         from PIL import ImageFilter
-        blurred = image.filter(ImageFilter.GaussianBlur(radius=max(6, min(w, h) // 40)))
-        out = Image.composite(blurred, image, Image.fromarray((mask * 255).astype(np.uint8), "L"))
+
+        radius = max(8, min(w, h) // 30)
+        blurred = image.filter(ImageFilter.GaussianBlur(radius=radius))
+
+        # 掩码边缘羽化：直接按硬掩码混合会产生生硬的分界线，
+        # 先用小幅高斯把掩码本身柔化，再按灰度比重混合
+        hard = Image.fromarray((mask.astype(np.uint8) * 255), "L")
+        soft = hard.filter(ImageFilter.GaussianBlur(radius=max(3, radius // 3)))
+        out = Image.composite(blurred, image, soft)
+        LOGGER.info("虚化完成 | 半径 %d | 掩码占比 %.1f%%", radius, 100 * mask.mean())
         return np.array(out)
 
     mask_ratio = float(mask.mean())
