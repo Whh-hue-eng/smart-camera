@@ -67,15 +67,18 @@ def _load():
             )
 
         # 尝试挂 LCM-LoRA：步数 25→8，速度约快 3 倍
+        # 优先读本地目录（预下载好就不依赖网络），没有再走在线仓库
         try:
             from diffusers import LCMScheduler
+
+            local_lora = MODEL_DIR.parent / "lcm-lora-sdxl"
+            lora_source = str(local_lora) if local_lora.exists() else "latent-consistency/lcm-lora-sdxl"
+
             pipe.scheduler = LCMScheduler.from_config(pipe.scheduler.config)
-            pipe.load_lora_weights(
-                "latent-consistency/lcm-lora-sdxl", adapter_name="lcm"
-            )
+            pipe.load_lora_weights(lora_source, adapter_name="lcm")
             pipe.set_adapters(["lcm"], adapter_weights=[1.0])
             _use_lcm = True
-            LOGGER.info("LCM-LoRA 已启用，采样步数 8")
+            LOGGER.info("LCM-LoRA 已启用（来源 %s），采样步数 8", lora_source)
         except Exception as exc:
             _use_lcm = False
             LOGGER.warning("LCM 不可用，退回普通调度器（25 步）：%s", exc)
