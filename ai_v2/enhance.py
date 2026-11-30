@@ -10,8 +10,19 @@
 
 import logging
 import os
+import sys
 import threading
 from pathlib import Path
+
+# basicsr（2020 年的库）依赖 torchvision.transforms.functional_tensor，
+# 但 torchvision 0.17+ 已把它合并进 functional 并删除了旧名字。
+# 这里在导入 basicsr 之前补一个别名，否则会 ModuleNotFoundError。
+try:
+    import torchvision.transforms.functional_tensor  # noqa: F401
+except ModuleNotFoundError:
+    import torchvision.transforms.functional as _tvf
+
+    sys.modules["torchvision.transforms.functional_tensor"] = _tvf
 
 import numpy as np
 
