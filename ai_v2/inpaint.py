@@ -134,7 +134,7 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         # 掩码边缘羽化：直接按硬掩码混合会产生生硬的分界线，
         # 先用小幅高斯把掩码本身柔化，再按灰度比重混合
         hard = Image.fromarray((mask.astype(np.uint8) * 255), "L")
-        soft = hard.filter(ImageFilter.GaussianBlur(radius=max(3, radius // 3)))
+        soft = hard.filter(ImageFilter.GaussianBlur(radius=max(4, radius // 2)))
         out = Image.composite(blurred, image, soft)
         LOGGER.info("虚化完成 | 半径 %d | 掩码占比 %.1f%%", radius, 100 * mask.mean())
         return np.array(out)
@@ -162,8 +162,9 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         small_mask = small_mask.resize((sw8, sh8), Image.NEAREST)
 
     if _use_lcm:
-        # 小洞 8 步就够，大区域 8 步会糊，加到 18 步
-        steps = 8 if mask_ratio <= 0.15 else 18
+        # 8 步只能填纯色/简单纹理，填「有结构的背景」会留半透明残影
+        # （实测：抹掉一个瓶子后还能看出轮廓）。统一提到 18 步。
+        steps = 18 if mask_ratio <= 0.2 else 22
         guidance = 1.5
     else:
         steps = 25

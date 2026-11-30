@@ -81,7 +81,7 @@ def detect(image_rgb: np.ndarray, conf: float = 0.35) -> list[dict]:
     return out
 
 
-def pick_background_persons(image_rgb: np.ndarray, conf: float = 0.35):
+def pick_background_persons(image_rgb: np.ndarray, conf: float = 0.35, dets=None):
     """挑出「背景里的人」。
 
     主体判定（两条加权）：
@@ -94,7 +94,8 @@ def pick_background_persons(image_rgb: np.ndarray, conf: float = 0.35):
     为什么要有这个标志：两个人并排站着、大小差不多时，
     「谁是主体」是审美判断，不是几何判断——这时候该让用户选。
     """
-    dets = detect(image_rgb, conf=conf)
+    if dets is None:
+        dets = detect(image_rgb, conf=conf)
     persons = [d for d in dets if d["cls_id"] == CLASS_PERSON]
 
     if not persons:
@@ -127,3 +128,31 @@ def info():
         "loaded": _model is not None,
         "load_error": _load_error,
     }
+
+
+def pick_by_position(detections: list, position: str):
+    """按用户说的方位挑目标。
+
+    这是「用户让 P 哪就 P 哪」的落地：
+    不猜谁是主体，只听用户说左/右/中/后。
+
+    position: left / right / center / back / front
+    """
+    if not detections:
+        return None
+
+    pos = (position or "").lower()
+
+    if pos in ("left", "左边", "左侧"):
+        return min(detections, key=lambda d: d["center"][0])
+    if pos in ("right", "右边", "右侧"):
+        return max(detections, key=lambda d: d["center"][0])
+    if pos in ("center", "中间", "中央"):
+        return min(detections, key=lambda d: abs(d["center"][0] - 0.5))
+    if pos in ("back", "后面", "远处", "背景"):
+        # 画面里越小 = 越远
+        return min(detections, key=lambda d: d["area_ratio"])
+    if pos in ("front", "前面", "近处"):
+        return max(detections, key=lambda d: d["area_ratio"])
+
+    return None

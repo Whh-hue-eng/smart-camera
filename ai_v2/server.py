@@ -184,6 +184,7 @@ class EditAutoRequest(BaseModel):
     conf: float = Field(0.35, description="检测置信度门槛")
     limit: int = Field(0, description="最多处理几个目标，0 表示不限")
     strength: float = Field(1.0, description="背景虚化强度")
+    position: str = Field("auto", description="left/right/center/back/front/auto。指定了方位就删那一个，不指定则突出主体")
 
 
 class EditAutoResponse(BaseModel):
@@ -220,10 +221,64 @@ def do_edit_auto(req: EditAutoRequest):
         return EditAutoResponse(
             ok=False,
             elapsed_ms=int((time.time() - t0) * 1000),
-            message="目前只支持 person（人物主体突出），其他物体请用 /edit 点选",
+            message="目前只支持 person（人物），其他物体请用 /edit 点选",
         )
 
-    others, main, all_dets, ambiguous = detect.pick_background_persons(img, conf=req.conf)
+    all_dets = detect.detect(img, conf=req.conf)
+
+    # 用户说了方位：「把左边那个人 P 掉」——就删那一个，不替他判断谁是主体
+    if req.position and req.position != "auto":
+        persons = [d for d in all_dets if d["cls_id"] == 0]
+        target = detect.pick_by_position(persons, req.position)
+        if target is None:
+            return EditAutoResponse(
+                ok=False,
+                elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets,
+                message=f"按方位「{req.position}」没有找到人物",
+            )
+
+        try:
+            mask = segment.segment_in_box(img, target["box"])
+        except Exception:
+            LOGGER.exception("分割失败")
+            return EditAutoResponse(
+                ok=False, elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets, message="分割失败",
+            )
+
+        # 明确说了「去掉」，就走删除，不自动转虚化——但面积大时提醒一句
+        try:
+            out = inpaint.run(img, mask, "remove", req.description)
+        except Exception:
+            LOGGER.exception("删除失败")
+            return EditAutoResponse(
+                ok=False, elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets, message="重绘失败",
+            )
+
+        prev = img.astype(np.float32)
+        prev[mask] = prev[mask] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
+        prev = np.clip(prev, 0, 255).astype(np.uint8)
+
+        elapsed = int((time.time() - t0) * 1000)
+        ratio = float(mask.mean())
+        note = f"已按「{req.position}」删除 1 个目标（占画面 {ratio*100:.0f}%）"
+        if ratio > 0.15:
+            note += "；面积较大，边缘可能不够自然"
+        LOGGER.info("方位删除 | %s | 面积 %.1f%% | %d ms", req.position, 100 * ratio, elapsed)
+        return EditAutoResponse(
+            ok=True,
+            image=_arr_to_b64(np.array(out), "JPEG", 92),
+            mask=_mask_to_b64(mask),
+            preview=_arr_to_b64(prev, "JPEG", 85),
+            detected=all_dets,
+            removed_count=1,
+            elapsed_ms=elapsed,
+            message=note,
+        )
+
+    others, main, ambiguous = detect.pick_background_persons(img, conf=req.conf, dets=all_dets)
 
     if main is None:
         return EditAutoResponse(
@@ -273,8 +328,9 @@ def do_edit_auto(req: EditAutoRequest):
     radius = int(base * max(0.6, req.strength if hasattr(req, "strength") else 1.0))
 
     blurred = Image.fromarray(img).filter(ImageFilter.GaussianBlur(radius=radius))
+    # 羽化半径取半径的一半，过渡带更宽；太窄会在主体周围留下明显分界线
     soft = Image.fromarray((bg_mask.astype(np.uint8) * 255), "L").filter(
-        ImageFilter.GaussianBlur(radius=max(3, radius // 3))
+        ImageFilter.GaussianBlur(radius=max(5, radius // 2))
     )
     out = Image.composite(blurred, Image.fromarray(img), soft)
     out_arr = np.array(out)
@@ -343,8 +399,9 @@ def do_blur_bg(req: BlurBgRequest):
     radius = int(base * max(0.4, req.strength))
 
     blurred = Image.fromarray(img).filter(ImageFilter.GaussianBlur(radius=radius))
+    # 羽化半径取半径的一半，过渡带更宽；太窄会在主体周围留下明显分界线
     soft = Image.fromarray((bg_mask.astype(np.uint8) * 255), "L").filter(
-        ImageFilter.GaussianBlur(radius=max(3, radius // 3))
+        ImageFilter.GaussianBlur(radius=max(5, radius // 2))
     )
     out = Image.composite(blurred, Image.fromarray(img), soft)
 

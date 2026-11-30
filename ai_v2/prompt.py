@@ -81,6 +81,14 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 - "改成…色/变成红色/白色一点" → op=recolor，description=颜色
 - "扩展/拉宽/补边/往外扩" → op=outpaint
 
+**方位词（用于指定是哪一个人/物体）**：
+- "左边/左侧/左面/左前方" → position=left
+- "右边/右侧/右面/右前方" → position=right
+- "中间/中央/正中" → position=center
+- "后面/远处/背景里" → position=back
+- "前面/近处" → position=front
+给了方位就填 position，没给就不填（交给系统按主体判断）
+
 **注意**：
 - "亮一点" 是调参数（param），不是风格
 - "来点日系" 是选风格（style），不是调参数
@@ -115,7 +123,16 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 {"type":"style","preset":"monochrome"}
 
 用户：把后面那个人去掉
-{"type":"edit","op":"remove","target":"person"}
+{"type":"edit","op":"remove","target":"person","position":"back"}
+
+用户：把左边那个人 P 掉
+{"type":"edit","op":"remove","target":"person","position":"left"}
+
+用户：右边那个人太抢镜了，去掉
+{"type":"edit","op":"remove","target":"person","position":"right"}
+
+用户：中间那个人去掉
+{"type":"edit","op":"remove","target":"person","position":"center"}
 
 用户：背景太乱了，虚化一下
 {"type":"edit","op":"blur","target":"background"}
