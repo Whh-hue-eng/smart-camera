@@ -20,6 +20,10 @@ from . import lama
 
 LOGGER = logging.getLogger(__name__)
 
+# 默认不用 LCM：它是蒸馏版，8 步出图快但填充质量明显下降，
+# 抹掉中等大小的物体会留下灰块。需要速度时再设 USE_LCM=1 打开。
+USE_LCM = os.getenv("USE_LCM", "0") == "1"
+
 _DEFAULT_DIR = Path(__file__).resolve().parent.parent / "models" / "sdxl-inpaint"
 MODEL_DIR = Path(os.getenv("SDXL_MODEL_DIR", str(_DEFAULT_DIR)))
 
@@ -70,6 +74,15 @@ def _load():
 
         # 尝试挂 LCM-LoRA：步数 25→8，速度约快 3 倍
         # 优先读本地目录（预下载好就不依赖网络），没有再走在线仓库
+        if not USE_LCM:
+            LOGGER.info("LCM 已关闭（USE_LCM=0），使用标准调度器 30 步")
+            _use_lcm = False
+            pipe.to("cuda")
+            pipe.set_progress_bar_config(disable=True)
+            _pipe = pipe
+            LOGGER.info("SDXL 加载完成，耗时 %.1f 秒", time.time() - t0)
+            return
+
         try:
             from diffusers import LCMScheduler
 
@@ -194,12 +207,12 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         small_mask = small_mask.resize((sw8, sh8), Image.NEAREST)
 
     if _use_lcm:
-        # 8 步只能填纯色/简单纹理，填「有结构的背景」会留半透明残影
-        # （实测：抹掉一个瓶子后还能看出轮廓）。统一提到 18 步。
+        # LCM 蒸馏版：8 步能出图但填充弱，中等物体填不实
         steps = 18 if mask_ratio <= 0.2 else 22
         guidance = 1.5
     else:
-        steps = 25
+        # 标准 SDXL：30 步，填充质量是 LCM 版的另一个档
+        steps = 30 if mask_ratio <= 0.2 else 40
         guidance = 7.0
 
     with _lock:
