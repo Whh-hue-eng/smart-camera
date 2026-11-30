@@ -1,0 +1,134 @@
+"""把一句话变成结构化指令。
+
+三层兜底：
+1. 模型输出里抽 JSON（可能带 markdown 包裹或前后废话）
+2. 用 pydantic 校验字段（类型、取值范围）
+3. 任何一步失败都返回 unknown，绝不抛异常给调用方
+"""
+
+import json
+import logging
+import re
+from typing import Any, Dict
+
+from pydantic import ValidationError
+
+from . import prompt, runtime
+from .schema import (
+    EditCommand,
+    ParamCommand,
+    ResetCommand,
+    StyleCommand,
+    UndoCommand,
+    UnknownCommand,
+)
+
+LOGGER = logging.getLogger(__name__)
+
+_VALID_PRESETS = {
+    "natural", "clear", "rich", "soft", "monochrome",
+    "highkey", "cinematic", "retro", "cool", "warm", "film",
+}
+
+
+def _extract_json(text: str) -> str | None:
+    """从模型输出里抠出 JSON 片段。
+
+    小模型常见的三种毛病：
+    - 包了 ```json ``` 代码块
+    - 前面写一句「好的，解析如下：」
+    - 后面跟一段解释
+    统一用「第一个 { 到最后一个 }」截取，再用 json.loads 验证。
+    """
+    if not text:
+        return None
+    # 去掉代码块围栏
+    cleaned = re.sub(r"```(?:json)?", "", text).strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return None
+    return cleaned[start : end + 1]
+
+
+def _to_command(data: Dict[str, Any]):
+    """把字典转成具体的指令对象，字段不合法就降级为 unknown。"""
+    kind = data.get("type")
+    try:
+        if kind == "param":
+            return ParamCommand(**data)
+        if kind == "style":
+            if data.get("preset") not in _VALID_PRESETS:
+                return UnknownCommand(reason=f"未知风格 {data.get('preset')}")
+            return StyleCommand(**data)
+        if kind == "edit":
+            return EditCommand(**data)
+        if kind == "undo":
+            return UndoCommand()
+        if kind == "reset":
+            return ResetCommand()
+        return UnknownCommand(reason=f"未知类型 {kind}")
+    except ValidationError as exc:
+        LOGGER.warning("字段校验失败：%s | 原始：%s", exc, data)
+        return UnknownCommand(reason="字段不合法")
+
+
+def interpret(text: str):
+    """主入口：一句话 → 指令对象。
+
+    参数
+    ----
+    text : 用户说的话，中文口语
+
+    返回
+    ----
+    ParamCommand / StyleCommand / EditCommand / UndoCommand / ResetCommand / UnknownCommand
+    """
+    text = (text or "").strip()
+    if not text:
+        return UnknownCommand(reason="空输入")
+
+    messages = prompt.build_messages(text)
+    try:
+        raw = runtime.generate(messages)
+    except Exception as exc:
+        LOGGER.exception("模型推理失败")
+        return UnknownCommand(reason=f"推理失败：{type(exc).__name__}")
+
+    LOGGER.info("指令解析 | 输入=%r | 原始输出=%r", text, raw)
+
+    js = _extract_json(raw)
+    if js is None:
+        return UnknownCommand(reason="输出里没有 JSON")
+
+    try:
+        data = json.loads(js)
+    except json.JSONDecodeError:
+        LOGGER.warning("JSON 解析失败：%r", js)
+        return UnknownCommand(reason="JSON 格式错误")
+
+    if not isinstance(data, dict):
+        return UnknownCommand(reason="输出不是对象")
+
+    cmd = _to_command(data)
+    LOGGER.info("指令结果 | %s", cmd.model_dump())
+    return cmd
+
+
+def to_frontend(cmd) -> Dict[str, Any]:
+    """转成前端好用的格式，顺带把程度词换成实际步长。
+
+    前端不需要知道 tiny/normal 是什么意思，直接给数值。
+    """
+    from .schema import INTENSITY_STEP, PARAM_RANGE
+
+    data = cmd.model_dump()
+
+    if data.get("type") == "param":
+        step = INTENSITY_STEP[data["target"]][data["intensity"]]
+        sign = 1 if data["direction"] == "up" else -1
+        low, high = PARAM_RANGE[data["target"]]
+        data["delta"] = round(sign * step, 3)
+        data["range"] = [low, high]
+
+    return data
