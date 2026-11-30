@@ -288,7 +288,7 @@ def do_edit_auto(req: EditAutoRequest):
             message=note,
         )
 
-    others, main, ambiguous = detect.pick_background_persons(img, conf=req.conf, dets=all_dets)
+    others, main, _, ambiguous = detect.pick_background_persons(img, conf=req.conf, dets=all_dets)
 
     if main is None:
         return EditAutoResponse(
