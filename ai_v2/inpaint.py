@@ -16,6 +16,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import lama
+
 LOGGER = logging.getLogger(__name__)
 
 _DEFAULT_DIR = Path(__file__).resolve().parent.parent / "models" / "sdxl-inpaint"
@@ -110,7 +112,7 @@ def _fit(image, mask, max_side=1024):
     return image.resize(size, Image.LANCZOS), mask.resize(size, Image.NEAREST), scale
 
 
-def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | None = None):
+def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | None = None, engine: str = "auto"):
     """执行一次编辑，返回 RGB 数组。
 
     image_rgb : HxWx3, uint8
@@ -139,7 +141,25 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         LOGGER.info("虚化完成 | 半径 %d | 掩码占比 %.1f%%", radius, 100 * mask.mean())
         return np.array(out)
 
+    # ---- 引擎选择 ----
+    # remove 走 LaMa（专精「延续纹理填洞」，0.5 秒，不留残影）
+    # replace / add / recolor 走 SDXL（需要凭空造新内容，LaMa 做不到）
     mask_ratio = float(mask.mean())
+    if engine == "auto":
+        engine = "lama" if (op == "remove" and lama.available()) else "sdxl"
+
+    if engine == "lama":
+        try:
+            t_lama = time.time()
+            filled = lama.run(image_rgb, mask)
+            final = np.array(image).copy()
+            final[mask] = filled[mask]        # 掩码外逐像素不动
+            LOGGER.info("LaMa 完成 | 面积 %.1f%% | %.2fs",
+                        100 * mask_ratio, time.time() - t_lama)
+            return final
+        except Exception as exc:
+            LOGGER.warning("LaMa 失败，回退 SDXL：%s", exc)
+
     template = PROMPT_TEMPLATES.get(op, PROMPT_TEMPLATES["remove"])
     prompt = template.format(desc=(description or "object")) if "{desc}" in template else template
 

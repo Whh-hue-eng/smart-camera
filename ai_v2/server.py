@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import detect, inpaint, intent, runtime, segment
+from . import detect, inpaint, intent, lama, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -427,6 +427,7 @@ def models_status():
         "segment": segment.info(),
         "inpaint": inpaint.info(),
         "detect": detect.info(),
+        "lama": lama.info(),
     }
 
 
@@ -438,6 +439,10 @@ def _startup_warmup():
         LOGGER.info("开始预热模型…")
         runtime.warmup()
         segment._load()
+        try:
+            lama._load()
+        except Exception as exc:
+            LOGGER.warning("LaMa 未能预热：%s", exc)
         # SDXL 6.5GB，加载慢但只发生一次；先加载着，第一次编辑就不用干等
         try:
             inpaint._load()
