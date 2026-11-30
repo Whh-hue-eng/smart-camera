@@ -22,18 +22,21 @@ def main():
         print(f"{folder} 里没有图片")
         return 1
 
-    print(f"{'文件':<16} {'人物':>4} {'其他目标'}")
-    print("-" * 60)
+    print(f"{'文件':<14} {'人物':>4}  其他目标（含点击坐标）")
+    print("-" * 78)
     for f in files:
         try:
             img = np.array(Image.open(f).convert("RGB"))
             dets = detect.detect(img)
             persons = [d for d in dets if d["cls_id"] == 0]
-            others = [f"{d['cls']}({d['area_ratio']*100:.0f}%)" for d in dets if d["cls_id"] != 0]
-            name = f.split("/")[-1][:14]
-            print(f"{name:<16} {len(persons):>4}  {', '.join(others[:4]) or '—'}")
+            others = [
+                f"{d['cls']}@{d['center'][0]:.2f},{d['center'][1]:.2f}({d['area_ratio']*100:.0f}%)"
+                for d in dets if d["cls_id"] != 0
+            ]
+            name = f.split("/")[-1][:12]
+            print(f"{name:<14} {len(persons):>4}  {', '.join(others[:4]) or '—'}")
         except Exception as exc:
-            print(f"{f.split('/')[-1][:14]:<16} 出错: {exc}")
+            print(f"{f.split('/')[-1][:12]:<14} 出错: {exc}")
     return 0
 
 
