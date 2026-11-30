@@ -73,7 +73,9 @@ def main():
         print(f"\n失败：{res.get('message')}  ({res.get('elapsed_ms')}ms)")
         return 1
 
-    print(f"\n删除 {res['removed_count']} 个目标，耗时 {res['elapsed_ms']}ms")
+    print(f"\n处理 {res['removed_count']} 个目标，耗时 {res['elapsed_ms']}ms")
+    if res.get("message"):
+        print(f"  ⚠ {res['message']}")
 
     out_dir = src.parent / "_edit_out"
     out_dir.mkdir(exist_ok=True)
