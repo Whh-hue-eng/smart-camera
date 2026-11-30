@@ -1263,6 +1263,252 @@ function bindEvents() {
   });
   refreshTuneButtons();
 
+  // ============================================================
+  // 一句话调节：文字 / 语音 → 解析成参数
+  // 程度分级来自实测：手机上已调好的画面，±12% 人眼几乎看不出，
+  // 所以「一点」给 0.25 而不是 0.12，宁可多一点也不能没反应。
+  // ============================================================
+  const CMD_STEPS = {
+    brightness:  { tiny: 0.15, normal: 0.25, clear: 0.40, lots: 0.55 },
+    saturation:  { tiny: 0.12, normal: 0.20, clear: 0.30, lots: 0.40 },
+    temperature: { tiny: 0.10, normal: 0.20, clear: 0.35, lots: 0.50 },
+    contrast:    { tiny: 0.08, normal: 0.15, clear: 0.25, lots: 0.35 },
+  };
+
+  // 参数与方向词。「冷 / 淡 / 柔」是反向词，放在 down 里
+  const CMD_PARAMS = [
+    { key: "brightness",  label: "亮度", up: ["亮", "明"],                 down: ["暗", "黑"] },
+    { key: "saturation",  label: "色彩", up: ["艳", "浓", "彩", "色"],       down: ["淡", "灰", "素"] },
+    { key: "temperature", label: "暖度", up: ["暖", "黄", "热"],             down: ["冷", "蓝", "凉"] },
+    { key: "contrast",    label: "对比", up: ["对比", "清楚", "锐", "硬"],    down: ["柔", "平", "软"] },
+  ];
+
+  const CMD_FILTERS = [
+    [/黑白|单色|去色/, "monochrome"],
+    [/日系|通透|高调|清透/, "highkey"],
+    [/浓郁|重彩/, "rich"],
+    [/柔和|淡雅/, "soft"],
+    [/自然|原色/, "natural"],
+  ];
+
+  // 历史栈：支持「撤销」，最多存 30 步
+  const cmdHistory = [];
+  const snapshotParams = () => ({
+    b: state.targetBrightness, s: state.targetSaturation,
+    t: state.targetTemperature, c: state.targetContrast,
+    f: state.filterKey,
+  });
+  function restoreSnapshot(snap) {
+    state.targetBrightness = snap.b;
+    state.targetSaturation = snap.s;
+    state.targetTemperature = snap.t;
+    state.targetContrast = snap.c;
+    if (snap.f && FILTERS[snap.f]) {
+      const pill = document.querySelector('.filter-pill[data-filter="' + snap.f + '"]');
+      if (pill && !pill.classList.contains("active")) pill.click();
+    }
+    refreshTuneButtons();
+    sliderBright.value = state.targetBrightness.toFixed(2);
+    sliderSat.value = state.targetSaturation.toFixed(2);
+  }
+  function rememberParams() {
+    cmdHistory.push(snapshotParams());
+    if (cmdHistory.length > 30) cmdHistory.shift();
+  }
+
+  /**
+   * 把一句话解析成动作。返回 null 表示空输入。
+   * 顺序很重要：先判撤销/复位/滤镜，再判参数，
+   * 最后才判断「太…了」，否则「太亮了」会被当成「调亮」。
+   */
+  function parseCommand(raw) {
+    const t = String(raw || "").trim();
+    if (!t) return null;
+
+    if (/(撤销|算了|回去|撤回|上一步)/.test(t)) return { type: "undo" };
+    if (/(复位|重置|恢复原|回到最初|全部还原)/.test(t)) return { type: "reset" };
+
+    for (const [re, key] of CMD_FILTERS) {
+      if (re.test(t)) return { type: "filter", key };
+    }
+
+    let mag = "normal";
+    if (/(一点点|稍微|微微|少许|些许)/.test(t)) mag = "tiny";
+    else if (/(很多|特别|非常|大大|大幅|超级)/.test(t)) mag = "lots";
+    else if (/(明显|挺多|不少|一些|有点多)/.test(t)) mag = "clear";
+
+    // 「太亮了 / 过曝了」= 过头，要反着调；「不太亮」不算
+    const overdo = /(太|过|过头|过了)/.test(t) && !/(不太|不够|没太)/.test(t);
+
+    for (const p of CMD_PARAMS) {
+      const up = p.up.some((w) => t.includes(w));
+      const down = p.down.some((w) => t.includes(w));
+      if (!up && !down) continue;
+      if (up && down) continue;              // 同时命中，视为歧义，不猜
+      let dir = up ? 1 : -1;
+      if (overdo) dir = -dir;
+      return { type: "param", key: p.key, label: p.label, dir, magnitude: mag };
+    }
+
+    return { type: "unknown" };
+  }
+
+  function runCommand(text) {
+    const cmd = parseCommand(text);
+    if (!cmd) return;
+
+    if (cmd.type === "undo") {
+      const prev = cmdHistory.pop();
+      if (!prev) { showToast("没有可撤销的操作"); return; }
+      restoreSnapshot(prev);
+      showToast("已撤销上一步");
+      return;
+    }
+
+    if (cmd.type === "reset") {
+      rememberParams();
+      state.targetBrightness = 1.0;
+      state.targetSaturation = 1.0;
+      state.targetContrast = 1.0;
+      state.targetTemperature = 0.0;
+      // 滤镜也回「自然」，否则复位后画面仍是日系/黑白，用户会以为没生效。
+      // 直接改 state 而不点按钮，避免触发 applyBackendPayload 把参数又覆盖回去。
+      state.filterKey = "natural";
+      document.querySelectorAll(".filter-pill").forEach((el) => {
+        el.classList.toggle("active", el.dataset.filter === "natural");
+      });
+      setManualLock(false);
+      refreshTuneButtons();
+      showToast("已复位");
+      return;
+    }
+
+    if (cmd.type === "filter") {
+      const pill = document.querySelector('.filter-pill[data-filter="' + cmd.key + '"]');
+      if (pill && !pill.classList.contains("active")) {
+        rememberParams();
+        pill.click();
+      }
+      return;
+    }
+
+    if (cmd.type === "param") {
+      const cfg = TUNE_CFG[cmd.key];
+      if (!cfg) return;
+      const step = CMD_STEPS[cmd.key][cmd.magnitude];
+      const next = Math.max(cfg.min, Math.min(cfg.max, state[cfg.key] + cmd.dir * step));
+      if (Math.abs(next - state[cfg.key]) < 1e-6) {
+        showToast(cfg.label + "已到边界");
+        return;
+      }
+      rememberParams();
+      state[cfg.key] = next;
+      setManualLock(true);
+      refreshTuneButtons();
+      if (cfg.key === "targetBrightness") sliderBright.value = next.toFixed(2);
+      if (cfg.key === "targetSaturation") sliderSat.value = next.toFixed(2);
+      showToast(cfg.label + " " + next.toFixed(2));
+      return;
+    }
+
+    showToast("没听懂，试试「亮一点」「太黄了」「黑白」");
+    addLog?.("指令未识别：" + text, "warn");
+  }
+
+  // ----- 面板开关与提交 -----
+  const cmdPanel = document.getElementById("cmdPanel");
+  const cmdToggleBtn = document.getElementById("cmdToggleBtn");
+  const cmdInput = document.getElementById("cmdInput");
+  const cmdSendBtn = document.getElementById("cmdSendBtn");
+  const cmdMicBtn = document.getElementById("cmdMicBtn");
+  const cmdHint = document.getElementById("cmdHint");
+
+  function setCmdHint(text, color) {
+    if (!cmdHint) return;
+    cmdHint.textContent = text;
+    cmdHint.style.color = color || "";
+  }
+  const CMD_HINT_DEFAULT = "试试：太暗了 · 再亮一点 · 太黄了 · 来点日系 · 撤销";
+
+  if (cmdToggleBtn && cmdPanel) {
+    cmdToggleBtn.addEventListener("click", () => {
+      const willOpen = cmdPanel.hasAttribute("hidden");
+      if (willOpen) cmdPanel.removeAttribute("hidden");
+      else cmdPanel.setAttribute("hidden", "");
+      cmdToggleBtn.classList.toggle("active", willOpen);
+      if (willOpen) setTimeout(() => cmdInput && cmdInput.focus(), 60);
+    });
+  }
+
+  function submitCommand() {
+    if (!cmdInput) return;
+    const text = cmdInput.value;
+    if (!String(text || "").trim()) return;
+    runCommand(text);
+    cmdInput.value = "";
+  }
+  if (cmdSendBtn) cmdSendBtn.addEventListener("click", submitCommand);
+  if (cmdInput) {
+    cmdInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submitCommand();
+      }
+    });
+  }
+
+  // ----- 语音输入：浏览器识别，不支持时明确告知 -----
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognizing = false;
+  let recog = null;
+
+  if (cmdMicBtn) {
+    cmdMicBtn.addEventListener("click", () => {
+      if (!SR) {
+        setCmdHint("这台设备不支持浏览器语音识别，可以打字；接后端 ASR 后即可说话", "#ffd479");
+        return;
+      }
+      if (recognizing && recog) {
+        recog.stop();
+        return;
+      }
+
+      recog = new SR();
+      recog.lang = "zh-CN";
+      recog.interimResults = true;
+      recog.continuous = false;
+
+      recog.onstart = () => {
+        recognizing = true;
+        cmdMicBtn.classList.add("listening");
+        setCmdHint("正在听…说完自动结束", "#8fe3b0");
+      };
+      recog.onresult = (e) => {
+        let text = "";
+        for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
+        if (cmdInput) cmdInput.value = text;
+        if (e.results[e.results.length - 1].isFinal) runCommand(text);
+      };
+      recog.onerror = (e) => {
+        const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
+          : e.error === "network" ? "识别服务连不上（需要代理或网络）"
+          : "识别出错：" + e.error;
+        setCmdHint(msg, "#ffd479");
+      };
+      recog.onend = () => {
+        recognizing = false;
+        cmdMicBtn.classList.remove("listening");
+        if (cmdHint && cmdHint.style.color !== "rgb(255, 212, 121)") setCmdHint(CMD_HINT_DEFAULT, "");
+      };
+
+      try {
+        recog.start();
+      } catch (err) {
+        setCmdHint("启动识别失败：" + (err && err.message ? err.message : "未知"), "#ffd479");
+      }
+    });
+  }
+
   sliderBright.addEventListener("input", () => {
     const val = parseFloat(sliderBright.value);
     state.targetBrightness = val;
