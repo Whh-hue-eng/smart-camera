@@ -127,6 +127,7 @@ class EditResponse(BaseModel):
     ok: bool
     image: str
     elapsed_ms: int
+    advice: str = Field("", description="给用户的建议，例如「面积较大，可改用模糊」")
 
 
 @app.post("/segment", response_model=SegmentResponse)
@@ -183,7 +184,18 @@ def do_edit(req: EditRequest):
         return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
 
     elapsed = int((time.time() - t0) * 1000)
-    return EditResponse(ok=True, image=_arr_to_b64(out, "JPEG", 92), elapsed_ms=elapsed)
+    # 面积越大越难填得像，提前告诉用户「可以改用模糊」，避免他对着结果失望
+    advice = ""
+    if ratio > 0.20:
+        advice = "这块面积较大，填充结果可能不够自然；若只想让后面的东西看不清，改用模糊更稳"
+    elif ratio > 0.10:
+        advice = "这块面积偏大，若背景结构复杂，填充可能留痕；可以试试模糊"
+    return EditResponse(
+        ok=True,
+        image=_arr_to_b64(out, "JPEG", 92),
+        elapsed_ms=elapsed,
+        advice=advice,
+    )
 
 
 class EditAutoRequest(BaseModel):
