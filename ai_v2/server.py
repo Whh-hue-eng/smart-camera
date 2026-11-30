@@ -182,6 +182,7 @@ class EditAutoRequest(BaseModel):
     scope: str = Field("background", description="background 只删主体以外的；all 全删")
     description: str | None = None
     conf: float = Field(0.35, description="检测置信度门槛")
+    limit: int = Field(0, description="最多处理几个目标，0 表示不限。先试删 1 个看效果")
 
 
 class EditAutoResponse(BaseModel):
@@ -213,6 +214,9 @@ def do_edit_auto(req: EditAutoRequest):
         all_dets = detect.detect(img, conf=req.conf)
         targets = all_dets
         main = None
+
+    if req.limit and req.limit > 0:
+        targets = targets[:req.limit]
 
     if not targets:
         return EditAutoResponse(

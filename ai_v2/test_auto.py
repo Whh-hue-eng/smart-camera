@@ -2,7 +2,8 @@
 
 用法：
     python -m ai_v2.test_auto <图片路径>
-    python -m ai_v2.test_auto <图片路径> all      # 连主体一起删（试效果，慎用）
+    python -m ai_v2.test_auto <图片路径> background      # 只删主体以外
+    python -m ai_v2.test_auto <图片路径> background 1    # 只删 1 个（看效果）
 """
 
 import base64
@@ -46,18 +47,20 @@ def main():
         print(f"图片不存在：{src}")
         return 1
     scope = sys.argv[2] if len(sys.argv) > 2 else "background"
+    limit = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 
     img = Image.open(src).convert("RGB")
     if max(img.size) > 1280:
         sc = 1280 / max(img.size)
         img = img.resize((int(img.width * sc), int(img.height * sc)), Image.LANCZOS)
-    print(f"输入：{src.name}  {img.size[0]}x{img.size[1]}  scope={scope}")
+    print(f"输入：{src.name}  {img.size[0]}x{img.size[1]}  scope={scope}  limit={limit or '不限'}")
 
     res = _post("/edit_auto", {
         "image": _b64(img),
         "op": "remove",
         "target": "person",
         "scope": scope,
+        "limit": limit,
     })
 
     print(f"\n检测到 {len(res.get('detected', []))} 个目标：")

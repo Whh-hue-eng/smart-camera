@@ -131,8 +131,17 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         out = Image.composite(blurred, image, Image.fromarray((mask * 255).astype(np.uint8), "L"))
         return np.array(out)
 
+    mask_ratio = float(mask.mean())
     template = PROMPT_TEMPLATES.get(op, PROMPT_TEMPLATES["remove"])
     prompt = template.format(desc=(description or "object")) if "{desc}" in template else template
+
+    # 大掩码（超过 15%）用"虚化"的描述：生成一片虚化街景
+    # 比生成清晰街景容易得多，也更像真实的景深效果
+    if op == "remove" and mask_ratio > 0.15:
+        prompt = (
+            "out of focus background, bokeh, blurred street scene, "
+            "buildings and trees in soft focus, shallow depth of field, photorealistic"
+        )
 
     mask_img = Image.fromarray((mask.astype(np.uint8) * 255), "L")
     small_image, small_mask, scale = _fit(image, mask_img)
@@ -144,8 +153,13 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         small_image = small_image.resize((sw8, sh8), Image.LANCZOS)
         small_mask = small_mask.resize((sw8, sh8), Image.NEAREST)
 
-    steps = 8 if _use_lcm else 25
-    guidance = 1.5 if _use_lcm else 7.0
+    if _use_lcm:
+        # 小洞 8 步就够，大区域 8 步会糊，加到 18 步
+        steps = 8 if mask_ratio <= 0.15 else 18
+        guidance = 1.5
+    else:
+        steps = 25
+        guidance = 7.0
 
     with _lock:
         _load()
@@ -159,7 +173,7 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
             width=sw8,
             num_inference_steps=steps,
             guidance_scale=guidance,
-            strength=1.0,
+            strength=0.95 if mask_ratio > 0.15 else 1.0,
         ).images[0]
         LOGGER.info(
             "编辑完成 | op=%s steps=%d 耗时 %.1fs | prompt=%r", op, steps, time.time() - t0, prompt
