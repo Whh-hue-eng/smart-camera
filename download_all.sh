@@ -40,15 +40,15 @@ else
   echo "[跳过] Real-ESRGAN 已存在"
 fi
 
-# ⑥ 人脸修复：约 350 MB
-if [ ! -f "$TARGET/codeformer.pth" ]; then
-  echo "[下载] CodeFormer"
-  curl -sL -o "$TARGET/codeformer.pth" \
-    "https://github.com/sczhou/CodeFormer/releases/download/v0.1.0/codeformer.pth" \
-    && echo "      完成 $(du -h "$TARGET/codeformer.pth" | cut -f1)" \
-    || echo "      失败：CodeFormer"
+# ⑥ 人脸修复：约 350 MB（GFPGAN，比 CodeFormer 好集成）
+if [ ! -f "$TARGET/GFPGANv1.4.pth" ]; then
+  echo "[下载] GFPGAN v1.4"
+  curl -sL -o "$TARGET/GFPGANv1.4.pth" \
+    "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.4/GFPGANv1.4.pth" \
+    && echo "      完成 $(du -h "$TARGET/GFPGANv1.4.pth" | cut -f1)" \
+    || echo "      失败：GFPGAN"
 else
-  echo "[跳过] CodeFormer 已存在"
+  echo "[跳过] GFPGAN 已存在"
 fi
 
 echo
