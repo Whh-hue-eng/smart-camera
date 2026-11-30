@@ -100,6 +100,47 @@ def segment_at_point(image_rgb: np.ndarray, x: float, y: float, positive: bool =
     return arr
 
 
+def segment_in_box(image_rgb: np.ndarray, box) -> np.ndarray:
+    """用一个矩形框做提示，分出框内的物体。
+
+    比给一个点更准——尤其是人物的四肢可能伸出框外、
+    或者框内有多个人时，点会指错。
+    """
+    import torch
+    from PIL import Image
+
+    h, w = image_rgb.shape[:2]
+    x1, y1, x2, y2 = [float(v) for v in box]
+    # 稍微外扩 3%，给头部和脚留点余量
+    pad_x, pad_y = (x2 - x1) * 0.03, (y2 - y1) * 0.03
+    x1 = max(0.0, x1 - pad_x)
+    y1 = max(0.0, y1 - pad_y)
+    x2 = min(float(w - 1), x2 + pad_x)
+    y2 = min(float(h - 1), y2 + pad_y)
+
+    with _lock:
+        _load()
+        image = Image.fromarray(image_rgb)
+        inputs = _processor(
+            images=image,
+            input_boxes=[[[x1, y1, x2, y2]]],
+            return_tensors="pt",
+        ).to("cuda")
+        with torch.no_grad():
+            outputs = _model(**inputs, multimask_output=True)
+        masks = _processor.post_process_masks(
+            outputs.pred_masks.cpu(), inputs["original_sizes"].cpu()
+        )[0]
+
+    arr = masks[0].numpy() > 0
+    if arr.ndim == 3:
+        areas = arr.reshape(arr.shape[0], -1).sum(axis=1)
+        valid = np.where((areas > 0.0005 * h * w) & (areas < 0.95 * h * w))[0]
+        idx = int(valid[0]) if len(valid) else int(np.argmax(areas))
+        arr = arr[idx]
+    return arr
+
+
 def mask_to_pil(mask: np.ndarray):
     """转成 SDXL 需要的掩码图：白色=重绘区域，黑色=保留。"""
     from PIL import Image

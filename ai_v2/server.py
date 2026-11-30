@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import inpaint, intent, runtime, segment
+from . import detect, inpaint, intent, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -175,12 +175,111 @@ def do_edit(req: EditRequest):
     return EditResponse(ok=True, image=_arr_to_b64(out, "JPEG", 92), elapsed_ms=elapsed)
 
 
+class EditAutoRequest(BaseModel):
+    image: str = Field(..., description="base64 原图")
+    op: str = Field("remove", description="remove / blur")
+    target: str = Field("person", description="person / object")
+    scope: str = Field("background", description="background 只删主体以外的；all 全删")
+    description: str | None = None
+    conf: float = Field(0.35, description="检测置信度门槛")
+
+
+class EditAutoResponse(BaseModel):
+    ok: bool
+    image: str = ""
+    mask: str = ""
+    preview: str = ""
+    detected: list = []
+    kept_main: dict | None = None
+    removed_count: int = 0
+    elapsed_ms: int = 0
+    message: str = ""
+
+
+@app.post("/edit_auto", response_model=EditAutoResponse)
+def do_edit_auto(req: EditAutoRequest):
+    """不用点，只给指令：自动找出要删的人/物。
+
+    流程：YOLO 检测 → 排除主体 → SAM2 逐个分割 → 合并掩码 → 一次重绘。
+    """
+    t0 = time.time()
+    img = _b64_to_rgb(req.image)
+    h, w = img.shape[:2]
+
+    if req.target == "person":
+        others, main, all_dets = detect.pick_background_persons(img, conf=req.conf)
+        targets = others if req.scope == "background" else [d for d in all_dets if d["cls_id"] == 0]
+    else:
+        all_dets = detect.detect(img, conf=req.conf)
+        targets = all_dets
+        main = None
+
+    if not targets:
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            detected=all_dets,
+            message="没有找到要处理的目标",
+        )
+
+    # 逐个分割后合并成一张大掩码
+    merged = np.zeros((h, w), dtype=bool)
+    for d in targets:
+        try:
+            m = segment.segment_in_box(img, d["box"])
+            merged |= m
+        except Exception as exc:
+            LOGGER.warning("某个目标分割失败，跳过：%s", exc)
+
+    if not merged.any():
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            detected=all_dets,
+            message="目标分割结果为空",
+        )
+
+    # 带框和红色高亮的预览，让用户确认「删的是不是这些」
+    preview = img.astype(np.float32)
+    preview[merged] = preview[merged] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
+    preview = np.clip(preview, 0, 255).astype(np.uint8)
+
+    op = "blur" if req.op == "blur" else "remove"
+    try:
+        out = inpaint.run(img, merged, op, req.description)
+    except Exception as exc:
+        LOGGER.exception("自动编辑失败")
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            detected=all_dets,
+            message=f"重绘失败：{type(exc).__name__}",
+        )
+
+    elapsed = int((time.time() - t0) * 1000)
+    LOGGER.info(
+        "自动编辑完成 | %d 个目标 | 面积 %.1f%% | %d ms",
+        len(targets), 100 * merged.mean(), elapsed,
+    )
+    return EditAutoResponse(
+        ok=True,
+        image=_arr_to_b64(out, "JPEG", 92),
+        mask=_mask_to_b64(merged),
+        preview=_arr_to_b64(preview, "JPEG", 85),
+        detected=all_dets,
+        kept_main=main,
+        removed_count=len(targets),
+        elapsed_ms=elapsed,
+    )
+
+
 @app.get("/models")
 def models_status():
     return {
         "intent": runtime.info(),
         "segment": segment.info(),
         "inpaint": inpaint.info(),
+        "detect": detect.info(),
     }
 
 
