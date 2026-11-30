@@ -120,7 +120,7 @@ class EditRequest(BaseModel):
     mask: str = Field(..., description="base64 掩码，白色为要重绘的区域")
     op: str = Field("remove", description="remove/replace/add/recolor/blur/outpaint")
     description: str | None = Field(None, description="replace/add/recolor 时必填")
-    dilate: int = Field(6, description="掩码外扩像素")
+    dilate: int = Field(16, description="掩码外扩像素")
 
 
 class EditResponse(BaseModel):
@@ -195,7 +195,7 @@ class EditAutoRequest(BaseModel):
     conf: float = Field(0.35, description="检测置信度门槛")
     limit: int = Field(0, description="最多处理几个目标，0 表示不限")
     strength: float = Field(1.0, description="背景虚化强度")
-    dilate: int = Field(6, description="掩码外扩像素，用来吃掉物体边缘的半透明带和阴影")
+    dilate: int = Field(16, description="掩码外扩像素，用来吃掉物体边缘的半透明带和阴影")
     position: str = Field("auto", description="left/right/center/back/front/auto。指定了方位就删那一个，不指定则突出主体")
 
 

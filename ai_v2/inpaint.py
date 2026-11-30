@@ -126,7 +126,7 @@ def _fit(image, mask, max_side=1024):
 
 
 def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | None = None,
-        engine: str = "auto", dilate: int = 6):
+        engine: str = "auto", dilate: int = 16):
     """执行一次编辑，返回 RGB 数组。
 
     image_rgb : HxWx3, uint8
