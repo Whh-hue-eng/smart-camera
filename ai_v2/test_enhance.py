@@ -58,6 +58,18 @@ def main():
     out_path = out_dir / f"{src.stem}_{suffix}.jpg"
     result.save(out_path, quality=92)
     print(f"结果 → {out_path}  ({result.size[0]}x{result.size[1]})")
+
+    # 同时出一张「原图 | 结果」并排图，不对比看不出超分到底提升了多少
+    w, h = img.size
+    canvas = Image.new("RGB", (w * 2, h), (24, 24, 28))
+    canvas.paste(img, (0, 0))
+    # 超分结果尺寸不同，等比缩到原图高度再贴
+    display = result.copy()
+    display.thumbnail((w, h), Image.LANCZOS)
+    canvas.paste(display, (w, 0))
+    cmp_path = out_dir / f"{src.stem}_{suffix}_对比.jpg"
+    canvas.save(cmp_path, quality=90)
+    print(f"对比 → {cmp_path}")
     return 0
 
 
