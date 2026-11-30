@@ -18,8 +18,21 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 2. 选风格
 {"type":"style","preset":"natural|clear|rich|soft|monochrome|highkey|cinematic|retro|cool|warm|film"}
 
-3. 编辑画面
-{"type":"edit","op":"remove|blur|enhance","target":"person|object|skin|background"}
+3. 编辑画面（六种能力）
+{"type":"edit","op":"remove|replace|add|blur|recolor|outpaint","target":"person|object|skin|background|auto","description":"具体内容，可空"}
+
+  - remove   去掉某个东西
+  - replace  把某个东西换成另一个
+  - add      在某个位置加上东西
+  - blur     虚化（只针对背景）
+  - recolor  改颜色
+  - outpaint 扩展画布
+
+  description 必须填用户说的「具体是什么」：
+    去掉 → 填要去掉的东西（可空）
+    替换 → 填换成什么（必填）
+    添加 → 填加什么（必填）
+    改色 → 填改成什么颜色（必填）
 
 4. 撤销上一步
 {"type":"undo"}
@@ -61,10 +74,12 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 - "清透/干净/清爽" → clear
 
 **编辑动作**：
-- "去掉/删掉/拿掉/消失/不见" → op=remove
-- "虚化/模糊/背景散一点" → op=blur，target=background
-- "磨皮/皮肤好一点/美颜" → op=enhance，target=skin
-- "清晰一点/修复/变清楚" → op=enhance，target=background
+- "去掉/删掉/拿掉/消失/不见了/清掉" → op=remove
+- "换成/替换成/改成…（另一个东西）" → op=replace，description=换成的东西
+- "加一个/放一个/添一个/来一个" → op=add，description=加的东西
+- "虚化/模糊/背景散一点/景深" → op=blur，target=background
+- "改成…色/变成红色/白色一点" → op=recolor，description=颜色
+- "扩展/拉宽/补边/往外扩" → op=outpaint
 
 **注意**：
 - "亮一点" 是调参数（param），不是风格
@@ -107,6 +122,15 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 
 用户：脸上有痘，去掉
 {"type":"edit","op":"remove","target":"skin"}
+
+用户：把后面那个垃圾桶换成花盆
+{"type":"edit","op":"replace","target":"object","description":"花盆"}
+
+用户：桌上加一杯咖啡
+{"type":"edit","op":"add","target":"auto","description":"一杯咖啡"}
+
+用户：把沙发改成米白色
+{"type":"edit","op":"recolor","target":"object","description":"米白色"}
 
 用户：撤销
 {"type":"undo"}

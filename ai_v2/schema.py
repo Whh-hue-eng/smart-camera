@@ -14,8 +14,12 @@ Preset = Literal[
     "natural", "clear", "rich", "soft", "monochrome",
     "highkey", "cinematic", "retro", "cool", "warm", "film",
 ]
-EditOp = Literal["remove", "blur", "enhance"]
-EditTarget = Literal["person", "object", "skin", "background"]
+# 六种编辑能力，本质都是「按提示重绘一块区域」：
+#   remove  重绘成背景     replace 重绘成新东西
+#   add     在空区域画东西  blur    不重绘，直接模糊
+#   recolor 重绘成指定颜色  outpaint 向外扩展画布
+EditOp = Literal["remove", "replace", "add", "blur", "recolor", "outpaint"]
+EditTarget = Literal["person", "object", "skin", "background", "auto"]
 
 
 class ParamCommand(BaseModel):
@@ -33,10 +37,16 @@ class StyleCommand(BaseModel):
 
 
 class EditCommand(BaseModel):
-    """改画面：把后面那个人去掉、背景虚化"""
+    """改画面：去掉、替换、添加、虚化、改色、扩图
+
+    description 是用户想要的具体东西，由模型从原话里提取：
+      「把垃圾桶换成花盆」→ op=replace, description="花盆"
+      「桌上加一杯咖啡」  → op=add,     description="一杯咖啡"
+    """
     type: Literal["edit"] = "edit"
     op: EditOp
-    target: EditTarget
+    target: EditTarget = "auto"
+    description: Optional[str] = Field(default=None, description="要去掉/换成/添加的具体内容，可空")
     position: Optional[str] = Field(default=None, description="back/left/right/front，可空")
 
 

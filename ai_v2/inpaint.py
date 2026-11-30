@@ -1,0 +1,195 @@
+"""图像编辑：一个管线，六种能力。
+
+SDXL Inpaint 的本质是「按提示重绘一块区域」，
+所以「去掉」「换成花盆」「加一杯咖啡」只是提示词不同，代码是同一条。
+
+速度优化：
+- 优先加载 LCM-LoRA，采样步数从 25 降到 8，耗时约 6s → 2s
+- LCM 加载失败时自动降级到普通调度器（慢但能用）
+"""
+
+import logging
+import os
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+
+LOGGER = logging.getLogger(__name__)
+
+_DEFAULT_DIR = Path(__file__).resolve().parent.parent / "models" / "sdxl-inpaint"
+MODEL_DIR = Path(os.getenv("SDXL_MODEL_DIR", str(_DEFAULT_DIR)))
+
+_lock = threading.Lock()
+_pipe = None
+_use_lcm = False
+_load_error = None
+
+NEGATIVE = (
+    "blurry, distorted, deformed, artifacts, watermark, text, logo, "
+    "low quality, oversaturated, cartoon, painting"
+)
+
+# 每种操作对应的提示词。{desc} 由模型从用户原话里提取。
+PROMPT_TEMPLATES = {
+    "remove":   "clean seamless background, natural lighting, photorealistic",
+    "replace":  "{desc}, photorealistic, natural lighting, matching the scene",
+    "add":      "{desc}, photorealistic, naturally placed, correct perspective",
+    "recolor":  "{desc} colored object, photorealistic, matching lighting",
+    "outpaint": "natural continuation of the scene, consistent lighting",
+}
+
+
+def _load():
+    global _pipe, _use_lcm, _load_error
+    if _pipe is not None:
+        return
+    if _load_error is not None:
+        raise RuntimeError(_load_error)
+
+    import torch
+    from diffusers import AutoPipelineForInpainting
+
+    if not MODEL_DIR.exists():
+        _load_error = f"SDXL 目录不存在：{MODEL_DIR}"
+        raise RuntimeError(_load_error)
+
+    t0 = time.time()
+    try:
+        try:
+            pipe = AutoPipelineForInpainting.from_pretrained(
+                str(MODEL_DIR), torch_dtype=torch.float16, variant="fp16"
+            )
+        except Exception:
+            pipe = AutoPipelineForInpainting.from_pretrained(
+                str(MODEL_DIR), torch_dtype=torch.float16
+            )
+
+        # 尝试挂 LCM-LoRA：步数 25→8，速度约快 3 倍
+        try:
+            from diffusers import LCMScheduler
+            pipe.scheduler = LCMScheduler.from_config(pipe.scheduler.config)
+            pipe.load_lora_weights(
+                "latent-consistency/lcm-lora-sdxl", adapter_name="lcm"
+            )
+            pipe.set_adapters(["lcm"], adapter_weights=[1.0])
+            _use_lcm = True
+            LOGGER.info("LCM-LoRA 已启用，采样步数 8")
+        except Exception as exc:
+            _use_lcm = False
+            LOGGER.warning("LCM 不可用，退回普通调度器（25 步）：%s", exc)
+
+        pipe.to("cuda")
+        pipe.set_progress_bar_config(disable=True)
+        _pipe = pipe
+    except Exception as exc:
+        _load_error = f"SDXL 加载失败：{type(exc).__name__}: {exc}"
+        LOGGER.exception(_load_error)
+        raise RuntimeError(_load_error) from exc
+
+    LOGGER.info("SDXL 加载完成，耗时 %.1f 秒", time.time() - t0)
+
+
+def _fit(image, mask, max_side=1024):
+    """长边超过 max_side 就等比缩小，处理完再放大回去。
+
+    大图直接跑 SDXL 会从 2 秒涨到 20 秒，得不偿失；
+    缩到 1024 再放大，肉眼几乎看不出差别（掩码区域本来就是重绘的）。
+    """
+    from PIL import Image
+
+    w, h = image.size
+    scale = min(1.0, max_side / max(w, h))
+    if scale >= 1.0:
+        return image, mask, 1.0
+    size = (int(w * scale), int(h * scale))
+    return image.resize(size, Image.LANCZOS), mask.resize(size, Image.NEAREST), scale
+
+
+def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | None = None):
+    """执行一次编辑，返回 RGB 数组。
+
+    image_rgb : HxWx3, uint8
+    mask      : HxW, bool，True 表示这块要被重绘
+    op        : remove / replace / add / recolor / outpaint / blur
+    description : 用户想要的具体内容，replace/add/recolor 必填
+    """
+    import torch
+    from PIL import Image
+
+    h, w = image_rgb.shape[:2]
+    image = Image.fromarray(image_rgb).convert("RGB")
+
+    # 虚化不需要生成模型，直接对掩码区域做高斯模糊
+    if op == "blur":
+        from PIL import ImageFilter
+        blurred = image.filter(ImageFilter.GaussianBlur(radius=max(6, min(w, h) // 40)))
+        out = Image.composite(blurred, image, Image.fromarray((mask * 255).astype(np.uint8), "L"))
+        return np.array(out)
+
+    template = PROMPT_TEMPLATES.get(op, PROMPT_TEMPLATES["remove"])
+    prompt = template.format(desc=(description or "object")) if "{desc}" in template else template
+
+    mask_img = Image.fromarray((mask.astype(np.uint8) * 255), "L")
+    small_image, small_mask, scale = _fit(image, mask_img)
+
+    # 长宽必须是 8 的倍数，否则 SDXL 报错
+    sw, sh = small_image.size
+    sw8, sh8 = (sw // 8) * 8, (sh // 8) * 8
+    if (sw8, sh8) != (sw, sh):
+        small_image = small_image.resize((sw8, sh8), Image.LANCZOS)
+        small_mask = small_mask.resize((sw8, sh8), Image.NEAREST)
+
+    steps = 8 if _use_lcm else 25
+    guidance = 1.5 if _use_lcm else 7.0
+
+    with _lock:
+        _load()
+        t0 = time.time()
+        result = _pipe(
+            prompt=prompt,
+            negative_prompt=NEGATIVE,
+            image=small_image,
+            mask_image=small_mask,
+            num_inference_steps=steps,
+            guidance_scale=guidance,
+            strength=1.0,
+        ).images[0]
+        LOGGER.info(
+            "编辑完成 | op=%s steps=%d 耗时 %.1fs | prompt=%r", op, steps, time.time() - t0, prompt
+        )
+
+    if scale < 1.0:
+        result = result.resize((w, h), Image.LANCZOS)
+
+    # 只把掩码区域贴回原图，掩码之外保证与原图逐像素一致
+    final = np.array(image).copy()
+    out_arr = np.array(result)
+    final[mask] = out_arr[mask]
+    return final
+
+
+def info():
+    import torch
+    return {
+        "model_dir": str(MODEL_DIR),
+        "loaded": _pipe is not None,
+        "lcm": _use_lcm,
+        "load_error": _load_error,
+        "vram_allocated_gb": round(torch.cuda.memory_allocated() / 1024**3, 2)
+        if torch.cuda.is_available() else 0,
+    }
+
+
+def warmup():
+    """启动时跑一次小图，把权重拉进显存，避免第一次真实请求等加载。"""
+    try:
+        dummy = np.full((256, 256, 3), 128, dtype=np.uint8)
+        m = np.zeros((256, 256), dtype=bool)
+        m[100:150, 100:150] = True
+        run(dummy, m, "remove")
+        return True
+    except Exception as exc:
+        LOGGER.warning("SDXL 预热失败：%s", exc)
+        return False

@@ -64,6 +64,21 @@ curl -s -X POST http://127.0.0.1:8000/interpret \
 python -m ai_v2.test_intent
 ```
 
+## 图像编辑：一个管线，六种能力
+
+SDXL Inpaint 的本质是「按提示重绘一块区域」，所以六种能力共用一条代码：
+
+| 操作 | 实现 | 提示词模板 |
+|---|---|---|
+| remove | 重绘成背景 | clean seamless background... |
+| replace | 重绘成新东西 | {desc}, photorealistic... |
+| add | 空区域画东西 | {desc}, naturally placed... |
+| recolor | 重绘成指定颜色 | {desc} colored object... |
+| blur | 直接高斯模糊（不用模型） | — |
+| outpaint | 向外扩展 | natural continuation... |
+
+**两段式交互**：先 `/segment` 让用户看到选中了什么，确认后再 `/edit`。
+
 ## 接口说明
 
 ### POST /interpret
@@ -79,6 +94,30 @@ python -m ai_v2.test_intent
 | `command.delta` | 仅 param 有：实际步长，如 0.3 或 -0.25 |
 | `command.range` | 仅 param 有：该参数的合法区间 |
 | `elapsed_ms` | 耗时 |
+
+### POST /segment
+
+请求：`{"image": "base64", "point": [0.42, 0.58]}`（point 是归一化坐标）
+
+响应：
+
+```json
+{"ok":true,"mask":"base64 灰度PNG","preview":"base64 带红高亮的图","area_ratio":0.07,"elapsed_ms":210}
+```
+
+`preview` 直接盖在画面上，用户就能看到「选中了什么」，选错了可以取消。
+
+### POST /edit
+
+请求：`{"image": "base64 原图", "mask": "base64 掩码", "op": "remove", "description": null}`
+
+响应：`{"ok":true,"image":"base64 新图","elapsed_ms":2100}`
+
+**耗时**：小物体约 2 秒（LCM 8 步），大面积约 8~12 秒。
+
+### GET /models
+
+三个模型的加载状态和显存占用。
 
 ### GET /health
 
