@@ -155,6 +155,8 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
             negative_prompt=NEGATIVE,
             image=small_image,
             mask_image=small_mask,
+            height=sh8,
+            width=sw8,
             num_inference_steps=steps,
             guidance_scale=guidance,
             strength=1.0,
@@ -163,7 +165,9 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
             "编辑完成 | op=%s steps=%d 耗时 %.1fs | prompt=%r", op, steps, time.time() - t0, prompt
         )
 
-    if scale < 1.0:
+    # pipeline 内部会按 8 的倍数对齐、也可能改写尺寸，
+    # 所以这里无条件按原图尺寸校正一次，否则下面贴回时会越界
+    if result.size != (w, h):
         result = result.resize((w, h), Image.LANCZOS)
 
     # 只把掩码区域贴回原图，掩码之外保证与原图逐像素一致
