@@ -1,0 +1,105 @@
+const steps = [
+  { t: '带内一律不动', d: '19 张里 16 张落在 [90.6, 151.2] 之间', r: '连目标值都没读' },
+  { t: '带外一律撞墙', d: '79.2 → 120/79.2=1.52，128/79.2=1.62，都夹到 1.35', r: '目标值被压平' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>转折三 · 消融实验</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>08</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 102, left: 96, width: 1088 }}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Box style={{ background: '#D9534F', borderRadius: 3, paddingLeft: 10, paddingRight: 10, paddingTop: 3, paddingBottom: 3 }}>
+        <Text style={{ fontSize: 15, color: '#FFFFFF', fontWeight: 'bold' }}>第三次转向</Text>
+      </Box>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#0E3F8C' }}>花 1.4 秒的模块，贡献是零</Text>
+    </Box>
+  </Box>
+
+  {/* 左：消融实验 */}
+  <Box style={{ position: 'absolute', top: 190, left: 96, width: 486 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 12 }}>消融实验：同一批照片跑两遍</Text>
+
+    <Box style={{ background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 16, paddingBottom: 16, paddingLeft: 18, paddingRight: 18, marginBottom: 12 }}>
+      <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1E4FA8', marginBottom: 6 }}>A 组</Text>
+      <Text style={{ fontSize: 18, color: '#1A2230' }}>模型判场景 → 用对应目标值</Text>
+    </Box>
+
+    <Box style={{ background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 16, paddingBottom: 16, paddingLeft: 18, paddingRight: 18, marginBottom: 14 }}>
+      <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1E4FA8', marginBottom: 6 }}>B 组</Text>
+      <Text style={{ fontSize: 18, color: '#1A2230' }}>不看场景 → 全部按固定目标 120</Text>
+    </Box>
+
+    <Box style={{ background: '#0E3F8C', borderRadius: 6, paddingTop: 20, paddingBottom: 20, paddingLeft: 18, paddingRight: 18 }}>
+      <Text style={{ fontSize: 17, color: '#B9CDEC', letterSpacing: 1 }}>两组输出不同的照片</Text>
+      <Box style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, marginTop: 4 }}>
+        <Text style={{ fontSize: 56, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1 }}>0</Text>
+        <Text style={{ fontSize: 22, color: '#B9CDEC', marginBottom: 8 }}>张 / 共 19 张</Text>
+      </Box>
+    </Box>
+  </Box>
+
+  {/* 右：机制可视化 */}
+  <Box style={{ position: 'absolute', top: 190, left: 626, width: 558 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 12 }}>为什么？信号比系统的分辨率小一个量级</Text>
+
+    {/* 条 1：场景目标差 */}
+    <Box style={{ marginBottom: 8 }}>
+      <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 }}>
+        <Text style={{ fontSize: 18, color: '#1A2230' }}>场景目标之间最多差</Text>
+        <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#D9534F' }}>12（约 7%）</Text>
+      </Box>
+      <Box style={{ width: 558, height: 26, background: '#F7F9FC', borderRadius: 3 }}>
+        <Box style={{ width: 71, height: 26, background: '#D9534F', borderRadius: 3 }} />
+      </Box>
+    </Box>
+
+    {/* 条 2：容差带 */}
+    <Box style={{ marginBottom: 16 }}>
+      <Box style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 5 }}>
+        <Text style={{ fontSize: 18, color: '#1A2230' }}>容差带的宽度</Text>
+        <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1E4FA8' }}>60.6（约 50%）</Text>
+      </Box>
+      <Box style={{ width: 558, height: 26, background: '#F7F9FC', borderRadius: 3 }}>
+        <Box style={{ width: 558, height: 26, background: '#1E4FA8', borderRadius: 3 }} />
+      </Box>
+    </Box>
+
+    <Box style={{ background: '#E8EFF8', borderRadius: 4, paddingTop: 10, paddingBottom: 10, paddingLeft: 14, paddingRight: 14, marginBottom: 16 }}>
+      <Text style={{ fontSize: 19, color: '#0E3F8C', lineHeight: 1.5 }}>
+        <span style={{ fontWeight: 'bold' }}>7% 的差异，塞进 50% 的宽容带里，必然被吞掉。</span>
+      </Text>
+    </Box>
+
+    {/* 两层钝化 */}
+    {steps.map((s, i) => (
+      <Box key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
+        <Text style={{ fontSize: 16, fontWeight: 'bold', color: '#1E4FA8', marginTop: 2 }}>{'①②'[i]}</Text>
+        <Box style={{ flex: 1 }}>
+          <Text style={{ fontSize: 18, color: '#1A2230' }}>
+            <span style={{ fontWeight: 'bold' }}>{s.t}</span>
+            <span style={{ color: '#8B97A8' }}> · {s.r}</span>
+          </Text>
+          <Text style={{ fontSize: 16, color: '#4A5568', marginTop: 2 }}>{s.d}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  {/* 底部结论 */}
+  <Box style={{ position: 'absolute', bottom: 44, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 14 }}>
+    <Text style={{ fontSize: 21, color: '#1A2230' }}>
+      把模型整个摘掉，参数
+      <span style={{ fontWeight: 'bold', color: '#D9534F' }}>一个字不变</span>
+      。不是它判错了，是
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>判对了也没用</span>
+      ——它的输出比系统能感知的分辨率小一个数量级。
+    </Text>
+  </Box>
+
+</Slide>

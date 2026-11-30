@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN" translate="no">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="google" content="notranslate">
+  <title>实时摄像头</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; background: #000; color: #fff; font-family: system-ui, sans-serif; overflow: hidden; }
+    main { position: fixed; inset: 0; }
+    #video { display: block; width: 100%; height: 100%; object-fit: cover; }
+    #panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(90%, 440px); padding: 24px; border: 1px solid #444; border-radius: 16px; background: rgba(20, 20, 20, .9); text-align: center; line-height: 1.7; }
+    #tools { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; align-items: center; max-width: calc(100% - 20px); padding: 10px 12px; border-radius: 12px; background: rgba(0, 0, 0, .65); }
+    #tools button { margin: 0; padding: 8px 14px; }
+    #tools select { padding: 8px 6px; border: 0; border-radius: 7px; font: inherit; }
+    #status { min-width: 90px; font-size: 13px; text-align: center; }
+    #message { margin: 0; white-space: pre-line; }
+    button { margin-top: 18px; padding: 10px 22px; border: 0; border-radius: 8px; font: inherit; cursor: pointer; background: #fff; color: #111; }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) {
+      #tools { width: calc(100% - 20px); }
+      #tools select, #tools button { min-height: 40px; font-size: 14px; }
+      #panel { width: calc(100% - 32px); padding: 22px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <video id="video" autoplay playsinline muted aria-label="摄像头实时画面"></video>
+    <div id="tools" hidden>
+      <button id="record" type="button">开始录像</button>
+      <button id="photo" type="button">拍照</button>
+      <button id="switchCamera" type="button">切换镜头</button>
+      <select id="quality" aria-label="画质">
+        <option value="1280x720">720p</option>
+        <option value="1920x1080" selected>1080p</option>
+        <option value="2560x1440">1440p</option>
+        <option value="3840x2160">4K</option>
+      </select>
+      <select id="rate" aria-label="帧率">
+        <option value="15">15 FPS</option>
+        <option value="24">24 FPS</option>
+        <option value="30" selected>30 FPS</option>
+        <option value="60">60 FPS</option>
+      </select>
+      <span id="status">准备中</span>
+      <span id="fps">FPS: --</span>
+    </div>
+    <div id="panel" role="status" aria-live="polite">
+      <p id="message">正在请求摄像头权限，请选择“允许”。</p>
+      <button id="action" type="button" hidden>重试</button>
+    </div>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      const video = document.getElementById('video');
+      const panel = document.getElementById('panel');
+      const message = document.getElementById('message');
+      const action = document.getElementById('action');
+      const tools = document.getElementById('tools');
+      const recordButton = document.getElementById('record');
+      const photoButton = document.getElementById('photo');
+      const switchCamera = document.getElementById('switchCamera');
+      const quality = document.getElementById('quality');
+      const rate = document.getElementById('rate');
+      const status = document.getElementById('status');
+      const fps = document.getElementById('fps');
+      let stream = null;
+      let generation = 0;
+      let playbackOnly = false;
+      let recorder = null;
+      let recordingChunks = [];
+      let frameTimer = 0;
+      let frameCallback = null;
+      let frameCount = 0;
+      let fpsStartedAt = 0;
+      let measuredFps = 0;
+      let facingMode = 'user';
+      video.muted = true;
+      function applyMirror() {
+        video.style.transform = facingMode === 'user' ? 'scaleX(-1)' : 'none';
+      }
+      applyMirror();
+
+      function show(text, label = '') {
+        message.textContent = text;
+        panel.hidden = false;
+        action.hidden = !label;
+        action.textContent = label || '重试';
+      }
+
+      function stop() {
+        cancelFrameLoop();
+        stopRecording(false);
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        stream = null;
+        video.srcObject = null;
+        tools.hidden = true;
+        fps.textContent = 'FPS: --';
+        frameCount = 0;
+        fpsStartedAt = 0;
+        measuredFps = 0;
+      }
+
+      function cameraErrorMessage(error) {
+        const errors = {
+          NotAllowedError: '无法访问摄像头，请允许权限。\n请检查浏览器网站权限和系统摄像头隐私设置，然后重试。',
+          NotFoundError: '未检测到摄像头，请连接摄像头后重试。',
+          NotReadableError: '摄像头无法启动，可能被其他应用占用。\n请关闭正在使用摄像头的应用，并检查系统隐私设置。',
+          OverconstrainedError: '当前镜头不支持所选参数，请降低画质或帧率后重试。',
+          SecurityError: '浏览器安全设置阻止了摄像头访问，请使用 HTTPS 或 localhost 打开。',
+          AbortError: '摄像头启动被中断，请重试。'
+        };
+        return errors[error.name] || '无法访问摄像头，请检查设备和权限后重试。';
+      }
+
+      function cancelFrameLoop() {
+        if (frameTimer) cancelAnimationFrame(frameTimer);
+        frameTimer = 0;
+      }
+
+      function frameLoop() {
+        if (!stream || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || video.videoWidth === 0) {
+          frameTimer = requestAnimationFrame(frameLoop);
+          return;
+        }
+        const now = performance.now();
+        if (!fpsStartedAt) fpsStartedAt = now;
+        frameCount += 1;
+        if (now - fpsStartedAt >= 500) {
+          measuredFps = frameCount * 1000 / (now - fpsStartedAt);
+          fps.textContent = `FPS: ${measuredFps.toFixed(1)}`;
+          frameCount = 0;
+          fpsStartedAt = now;
+        }
+        if (typeof frameCallback === 'function') {
+          try { frameCallback(video); } catch (error) { console.error('帧回调失败:', error); }
+        }
+        frameTimer = requestAnimationFrame(frameLoop);
+      }
+
+      function startFrameLoop() {
+        cancelFrameLoop();
+        frameTimer = requestAnimationFrame(frameLoop);
+      }
+
+      function setReady() {
+        panel.hidden = true;
+        tools.hidden = false;
+        status.textContent = '实时';
+        startFrameLoop();
+      }
+
+      function downloadBlob(blob, name) {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function takePhoto() {
+        if (!stream || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        const context = canvas.getContext('2d', { alpha: false });
+        const mirrored = facingMode === 'user';
+        if (mirrored) {
+          context.save();
+          context.translate(canvas.width, 0);
+          context.scale(-1, 1);
+        }
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        if (mirrored) context.restore();
+        canvas.toBlob(blob => {
+          if (!blob) return;
+          const fileName = `photo-${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
+          if (navigator.share && window.File) {
+            const file = new File([blob], fileName, { type: 'image/jpeg' });
+            if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+              navigator.share({ files: [file], title: '摄像头照片' }).catch(() => downloadBlob(blob, fileName));
+              return;
+            }
+          }
+          downloadBlob(blob, fileName);
+        }, 'image/jpeg', .95);
+      }
+
+      function stopRecording(download = true) {
+        if (!recorder || recorder.state === 'inactive') {
+          recorder = null;
+          return;
+        }
+        recorder.onstop = () => {
+          const blob = new Blob(recordingChunks, { type: recorder.mimeType || 'video/webm' });
+          if (download && blob.size) downloadBlob(blob, `camera-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`);
+          recordingChunks = [];
+        };
+        recorder.stop();
+        recordButton.textContent = '开始录像';
+        status.textContent = '实时';
+      }
+
+      function startRecording() {
+        if (!stream || !window.MediaRecorder) {
+          status.textContent = '不支持录像';
+          return;
+        }
+        const types = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+        const mimeType = types.find(type => MediaRecorder.isTypeSupported(type));
+        try {
+          recordingChunks = [];
+          recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+          recorder.ondataavailable = event => { if (event.data && event.data.size) recordingChunks.push(event.data); };
+          recorder.start(1000);
+          recordButton.textContent = '停止并保存';
+          status.textContent = '录像中';
+        } catch (error) {
+          status.textContent = '录像失败';
+          console.error('录像启动失败:', error);
+        }
+      }
+
+      async function applyVideoSettings() {
+        const track = stream && stream.getVideoTracks()[0];
+        if (!track || !track.applyConstraints) return;
+        const [width, height] = quality.value.split('x').map(Number);
+        const frameRate = Number(rate.value);
+        const previous = track.getConstraints ? track.getConstraints() : {};
+        status.textContent = '调整中';
+        try {
+          await track.applyConstraints({ width, height, frameRate });
+          status.textContent = '实时';
+        } catch (error) {
+          console.warn('视频参数不受支持，恢复原参数:', error);
+          try { await track.applyConstraints(previous); } catch (_) {}
+          status.textContent = '参数不支持';
+        }
+      }
+
+      // 对外提供稳定的实时视频与帧回调接口。
+      window.cameraFrameSource = {
+        onFrame(callback) { frameCallback = typeof callback === 'function' ? callback : null; },
+        getVideo() { return video; },
+        getFps() { return measuredFps; }
+      };
+
+      async function play(id) {
+        try {
+          await video.play();
+          if (id === generation && stream) setReady();
+        } catch (error) {
+          if (id !== generation) return;
+          playbackOnly = true;
+          show('摄像头已开启，请点击按钮播放画面。', '播放画面');
+        }
+      }
+
+      async function getCameraStream(mode) {
+        const [initialWidth, initialHeight] = quality.value.split('x').map(Number);
+        const initialRate = Number(rate.value);
+        const constraints = {
+          width: { ideal: initialWidth }, height: { ideal: initialHeight },
+          frameRate: { ideal: initialRate, max: initialRate }, facingMode: { exact: mode }
+        };
+        try {
+          return await navigator.mediaDevices.getUserMedia({ video: constraints, audio: false });
+        } catch (firstError) {
+          if (firstError.name !== 'OverconstrainedError' && firstError.name !== 'NotFoundError') throw firstError;
+          return navigator.mediaDevices.getUserMedia({
+            video: { width: { ideal: initialWidth }, height: { ideal: initialHeight }, frameRate: { ideal: initialRate }, facingMode: { ideal: mode } },
+            audio: false
+          });
+        }
+      }
+
+      async function prepareStream(received) {
+        const track = received.getVideoTracks()[0];
+        if (track && track.getCapabilities && track.applyConstraints) {
+          const capabilities = track.getCapabilities();
+          const constraints = {};
+          if (capabilities.width) constraints.width = { ideal: Math.min(capabilities.width.max || 1920, 1920) };
+          if (capabilities.height) constraints.height = { ideal: Math.min(capabilities.height.max || 1080, 1080) };
+          if (capabilities.frameRate) constraints.frameRate = { ideal: Math.min(capabilities.frameRate.max || 30, 60), max: capabilities.frameRate.max || 60 };
+          try { await track.applyConstraints(constraints); } catch (_) {}
+        }
+        return received;
+      }
+
+      async function start(options = {}) {
+        const id = ++generation;
+        const switching = options.switching === true;
+        if (!switching) {
+          stop();
+          playbackOnly = false;
+          show('正在请求摄像头权限，请在浏览器提示中选择“允许”。');
+        }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          show('当前浏览器或打开方式不支持访问摄像头。\n请使用新版 Chrome、Edge、Firefox 或 Safari。若本地文件受到限制，请通过 HTTPS 或 localhost 打开。');
+          return;
+        }
+        try {
+          const received = await prepareStream(await getCameraStream(facingMode));
+          if (id !== generation) {
+            received.getTracks().forEach(track => track.stop());
+            return;
+          }
+          const oldStream = stream;
+          stream = received;
+          video.srcObject = stream;
+          applyMirror();
+          stream.getVideoTracks().forEach(track => {
+            track.addEventListener('ended', () => {
+              if (id !== generation) return;
+              ++generation;
+              stop();
+              playbackOnly = false;
+              status.textContent = '已断开';
+              show('摄像头已断开或权限已被撤销，请检查后重试。', '重试');
+            });
+          });
+          await play(id);
+          if (oldStream) oldStream.getTracks().forEach(track => track.stop());
+        } catch (error) {
+          if (id !== generation) return;
+          if (!switching) {
+            stop();
+            show(cameraErrorMessage(error), '重试');
+          }
+        }
+      }
+
+      action.addEventListener('click', () => {
+        if (playbackOnly && stream) {
+          action.hidden = true;
+          void play(generation);
+        } else {
+          void start();
+        }
+      });
+      recordButton.addEventListener('click', () => recorder && recorder.state !== 'inactive' ? stopRecording(true) : startRecording());
+      photoButton.addEventListener('click', takePhoto);
+      quality.addEventListener('change', () => void applyVideoSettings());
+      rate.addEventListener('change', () => void applyVideoSettings());
+      switchCamera.addEventListener('click', () => {
+        facingMode = facingMode === 'user' ? 'environment' : 'user';
+        void start({ switching: true });
+      });
+      window.addEventListener('pagehide', () => { ++generation; stop(); });
+      window.addEventListener('pageshow', event => { if (event.persisted) void start(); });
+      void start();
+    })();
+  </script>
+</body>
+</html>

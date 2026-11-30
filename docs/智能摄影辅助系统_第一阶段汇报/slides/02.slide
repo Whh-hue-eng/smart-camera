@@ -1,0 +1,43 @@
+const items = [
+  { n: '01', t: '做出来了什么', d: '可运行的系统、真实数据、一份完整的过程记录', page: true },
+  { n: '02', t: '四次转向', d: '模型出数值 → 实测标定 → 贡献为零 → 重新定位', page: true },
+  { n: '03', t: '创新点与价值', d: '分工设计、三级兜底、好照片标定、回归测试集', page: true },
+  { n: '04', t: '当下的局限', d: '七条已知问题，全部写进报告', page: true },
+  { n: '05', t: '研究方向', d: '12 篇文献梳理出的三个空位', page: true }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+
+  <Box style={{ position: 'absolute', top: 66, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 16, color: '#8B97A8', letterSpacing: 3 }}>CONTENTS</Text>
+    <Text style={{ fontSize: 40, fontWeight: 'bold', color: '#0E3F8C', marginTop: 10 }}>汇报结构</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 196, left: 96, width: 1088, flexDirection: 'column', gap: 0 }}>
+    {items.map((it, i) => (
+      <Box key={i} style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingTop: 22,
+        paddingBottom: 22,
+        borderBottom: i < items.length - 1 ? '1px solid #E5E7EB' : 'none',
+      }}>
+        <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#1E4FA8', width: 96 }}>
+          {it.n}
+        </Text>
+        <Box style={{ flex: 1 }}>
+          <Text style={{ fontSize: 27, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+          <Text style={{ fontSize: 20, color: '#8B97A8', marginTop: 6 }}>{it.d}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 54, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>智能摄影辅助系统 · 第一阶段成果汇报</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>02</Text>
+  </Box>
+
+</Slide>

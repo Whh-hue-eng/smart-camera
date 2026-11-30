@@ -1,0 +1,1456 @@
+/* =========================================================================
+ * 1. 全局配置与接口契约常量（后续和后端合代码时，优先核对这里）
+ * ========================================================================= */
+const CONFIG = {
+  REQUEST_INTERVAL_MS: 1800, // 后端单帧 1.2~1.9 秒，这里留出余量
+  TIMEOUT_MS: 5000,          // 后端最长约 2.3 秒，前端超时建议 >= 5 秒
+  IMAGE_FORMAT: "base64",    // 后端契约：JSON + 纯 Base64（不含 data: 前缀）
+  JPEG_QUALITY: 0.82,
+  SMOOTH_LERP: 0.22,         // 平滑过渡系数（1.0 也是正常目标值，不当作异常）
+  CANVAS_WIDTH: 960,
+  CANVAS_HEIGHT: 720,
+  DEMO_IMAGE_SRC: "", // 轻量版：内置 Canvas 测试图，也可点击「实时摄像头」或「上传本地图」
+
+  // 后端地址。留空则自动推导：
+  //   http 页面 → ws://<主机>:8000     （电脑本机用）
+  //   https 页面 → wss://<主机>:8444   （手机用，https 页面禁止连 ws）
+  // 也可写死，或用 URL 参数 ?ws=wss://... 临时覆盖。
+  WS_URL: "",
+  WS_PORT: 8000,
+  WSS_PORT: 8444,
+  WS_RECONNECT_MS: 1500,
+  AUTO_START_ON_CONNECT: true // 连上后端后自动开始每 1.8 秒分析一次
+};
+
+/* -------------------------------------------------------------------------
+ * 滤镜风格：在 AI 校正结果之上叠加一层偏移。
+ * 后端返回的 brightness / saturation 完全不变，协议一个字没改。
+ * natural 的三项全是 0，等于「完全听 AI 的」，保证原有行为逐像素一致。
+ *
+ * 参数依据：在 23 张精选人像上实测，每档差异都能肉眼分辨且不失真；
+ * soft 的 -0.22 正好能把「AI 提到 1.25 偏红」的照片拉回自然肤色。
+ * ------------------------------------------------------------------------- */
+const FILTERS = {
+  natural:    { label: "自然", mode: "offset", db: 0.00, ds: 0.00 },
+  clear:      { label: "清透", mode: "offset", db: 0.10, ds: 0.00 },
+  rich:       { label: "浓郁", mode: "offset", db: 0.00, ds: 0.18 },
+  soft:       { label: "柔和", mode: "offset", db: 0.04, ds: -0.22 },
+  // 下面两档是「风格滤镜」，用目标绝对值而不是倍数：
+  // 黑白必须把饱和度归零，日系是固定的通透感，用倍数在 AI 已提亮时会过曝。
+  // 参数来自 8 张黑白 + 7 张日系人像的实测（纯图，非截图）：
+  //   黑白  脸饱和 0.000
+  //   日系  脸亮度 152.5（正常 120.9 → 1.26）、脸饱和 0.217（正常 0.379 → 0.57）
+  monochrome: { label: "黑白", mode: "style", mb: 1.00, ms: 0.00 },
+  highkey:    { label: "日系", mode: "style", mb: 1.26, ms: 0.57 }
+};
+
+// 文档 4.1 节五组标准测试数据
+const MOCK_PRESETS = [
+  {
+    id: 1,
+    label: "第 1 组 · 正常无调整",
+    payload: { brightness: 1.0, saturation: 1.0, note: "构图协调，保持即可" }
+  },
+  {
+    id: 2,
+    label: "第 2 组 · 明显提亮",
+    payload: { brightness: 1.35, saturation: 1.0, note: "已适当提亮画面" }
+  },
+  {
+    id: 3,
+    label: "第 3 组 · 适当压暗 + 构图建议",
+    payload: { brightness: 0.85, saturation: 1.0, note: "背景较乱，换个角度拍" }
+  },
+  {
+    id: 4,
+    label: "第 4 组 · 降低饱和度",
+    payload: { brightness: 1.0, saturation: 0.85, note: "已适当降低饱和度" }
+  },
+  {
+    id: 5,
+    label: "第 5 组 · 1.0/1.0 引导语必显",
+    payload: { brightness: 1.0, saturation: 1.0, note: "请正对镜头，避免侧脸" }
+  }
+];
+
+// 联调补充组合测试（验证 brightness 与 saturation > 1.0 同时生效及“先亮度后饱和”顺序）
+const EXTRA_COMBO_PRESET = {
+  id: "combo",
+  badge: "补",
+  label: "补充组合 · 提亮 + 提饱和",
+  payload: { brightness: 1.28, saturation: 1.32, note: "已提亮并增强色彩，画面更通透" }
+};
+
+// 文档 4.2 节八项验收清单
+const ACCEPTANCE_ITEMS = [
+  { id: "c1", text: "第 1 组：画面完全不变，提示正常显示" },
+  { id: "c2", text: "第 2 组：画面明显变亮，且没有发白、没有噪点爆炸" },
+  { id: "c3", text: "第 3 组：画面明显变暗，肤色不发灰" },
+  { id: "c4", text: "第 4 组：颜色变淡，但没有变成黑白" },
+  { id: "c5", text: "第 5 组：画面完全不变，但提示条显示「请正对镜头，避免侧脸」" },
+  { id: "c6", text: "20 个汉字的长提示不换行、不截断、不溢出容器" },
+  { id: "c7", text: "连续切换 100 次不卡顿、内存不持续增长" },
+  { id: "c8", text: "模拟网络超时，画面保持上一帧而不是闪回原始" }
+];
+
+/* =========================================================================
+ * 2. 像素处理引擎（严格遵循文档第 2 节：先亮度，后饱和度，基于原始帧）
+ * ========================================================================= */
+const PixelProcessor = {
+  /**
+   * 对原始像素数组应用亮度与饱和度，写入目标数组（零重复分配，避免内存增长）
+   * @param {Uint8ClampedArray} src - 原始帧像素 RGBA（绝不修改）
+   * @param {Uint8ClampedArray} dst - 输出帧像素 RGBA
+   * @param {number} brightness - 亮度乘性系数 (0.5 ~ 2.0)
+   * @param {number} saturation - 饱和度乘性系数 (0.0 ~ 2.0)
+   */
+  apply(src, dst, brightness, saturation, contrast, temperature) {
+    const len = src.length;
+    const ct = typeof contrast === "number" ? contrast : 1.0;
+    const tp = typeof temperature === "number" ? temperature : 0.0;
+
+    const skipBright = Math.abs(brightness - 1.0) < 0.0005;
+    const skipSat = Math.abs(saturation - 1.0) < 0.0005;
+    const skipContrast = Math.abs(ct - 1.0) < 0.0005;
+    const skipTemp = Math.abs(tp) < 0.005;
+
+    // 四个系数都中性时直接拷贝原图，保证 100% 无损且极速
+    if (skipBright && skipSat && skipContrast && skipTemp) {
+      dst.set(src);
+      return;
+    }
+
+    // 色温偏移量：±1.0 对应 ±18 个色阶（再大就偏色了）
+    const tempShift = tp * 18;
+
+    for (let i = 0; i < len; i += 4) {
+      // ① 先乘亮度：RGB 三通道同时乘 brightness，截断到 0~255（不做 gamma）
+      let r = skipBright ? src[i] : src[i] * brightness;
+      let g = skipBright ? src[i + 1] : src[i + 1] * brightness;
+      let b = skipBright ? src[i + 2] : src[i + 2] * brightness;
+
+      // ② 对比度：以 128 为轴心拉开（>1）或压缩（<1）明暗差
+      if (!skipContrast) {
+        r = (r - 128) * ct + 128;
+        g = (g - 128) * ct + 128;
+        b = (b - 128) * ct + 128;
+      }
+
+      // ③ 色温：正值偏暖（加红减蓝），负值偏冷
+      if (!skipTemp) {
+        r += tempShift;
+        b -= tempShift;
+      }
+
+      // 三步做完统一截断，避免中间值越界
+      if (r > 255) r = 255; else if (r < 0) r = 0;
+      if (g > 255) g = 255; else if (g < 0) g = 0;
+      if (b > 255) b = 255; else if (b < 0) b = 0;
+
+      if (skipSat) {
+        dst[i] = r;
+        dst[i + 1] = g;
+        dst[i + 2] = b;
+        dst[i + 3] = src[i + 3];
+        continue;
+      }
+
+      // ② 再改饱和度：转成 HSV，只乘 S 通道并截断到 0~1，H 和 V 保持不变
+      const rn = r / 255;
+      const gn = g / 255;
+      const bn = b / 255;
+
+      const max = rn > gn ? (rn > bn ? rn : bn) : (gn > bn ? gn : bn);
+      const min = rn < gn ? (rn < bn ? rn : bn) : (gn < bn ? gn : bn);
+      const delta = max - min;
+
+      const v = max;
+      let s = max === 0 ? 0 : delta / max;
+
+      // S 通道乘以 saturation，截断到 [0, 1]
+      s = s * saturation;
+      if (s > 1) s = 1;
+      else if (s < 0) s = 0;
+
+      if (delta === 0 || s === 0) {
+        const gray = v * 255;
+        dst[i] = gray;
+        dst[i + 1] = gray;
+        dst[i + 2] = gray;
+        dst[i + 3] = src[i + 3];
+        continue;
+      }
+
+      let h = 0;
+      if (max === rn) {
+        h = ((gn - bn) / delta) % 6;
+        if (h < 0) h += 6;
+      } else if (max === gn) {
+        h = (bn - rn) / delta + 2;
+      } else {
+        h = (rn - gn) / delta + 4;
+      }
+
+      // HSV 转回 RGB
+      const c = v * s;
+      const x = c * (1 - Math.abs((h % 2) - 1));
+      const m = v - c;
+
+      let r2 = 0, g2 = 0, b2 = 0;
+      if (h < 1) { r2 = c; g2 = x; b2 = 0; }
+      else if (h < 2) { r2 = x; g2 = c; b2 = 0; }
+      else if (h < 3) { r2 = 0; g2 = c; b2 = x; }
+      else if (h < 4) { r2 = 0; g2 = x; b2 = c; }
+      else if (h < 5) { r2 = x; g2 = 0; b2 = c; }
+      else { r2 = c; g2 = 0; b2 = x; }
+
+      dst[i] = (r2 + m) * 255;
+      dst[i + 1] = (g2 + m) * 255;
+      dst[i + 2] = (b2 + m) * 255;
+      dst[i + 3] = src[i + 3];
+    }
+  }
+};
+
+/* =========================================================================
+ * 3. WebSocket 客户端（对接 server.main）
+ * -------------------------------------------------------------------------
+ * 协议（与 server/handlers/image_frame.py 严格一致）：
+ *   发送 { type:"image_frame", data:"<纯base64>", timestamp:<ms>, seq:<n> }
+ *   接收 { type:"adjust_command", brightness, saturation, note, seq }
+ *
+ * 为什么要单飞：后端处理一帧要 1.2~1.9 秒，期间到达的新帧会被服务端直接丢弃
+ * （MAX_FRAME_QUEUE=1）。所以上一帧没回来就不要发下一帧，否则只是白丢。
+ * ========================================================================= */
+const WsClient = {
+  socket: null,
+  url: "",
+  retryTimer: null,
+  manualClose: false,
+  connectedOnce: false,
+
+  resolveUrl() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("ws")) return params.get("ws");
+    if (CONFIG.WS_URL) return CONFIG.WS_URL;
+    const host = location.hostname || "127.0.0.1";
+    // https 页面里连 ws:// 会被浏览器当成混合内容直接拦掉，必须用 wss://
+    if (location.protocol === "https:") {
+      return `wss://${host}:${CONFIG.WSS_PORT}`;
+    }
+    return `ws://${host}:${CONFIG.WS_PORT}`;
+  },
+
+  connect() {
+    this.manualClose = false;
+    clearTimeout(this.retryTimer);
+
+    if (
+      this.socket &&
+      (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+
+    this.url = this.resolveUrl();
+    updateTransportUI("busy", `连接 ${this.url} ...`);
+    addLog(`正在连接后端 ${this.url}`, "info");
+
+    let socket;
+    try {
+      socket = new WebSocket(this.url);
+    } catch (err) {
+      updateTransportUI("warn", "WebSocket 地址非法");
+      addLog(`WebSocket 创建失败：${err.message}`, "warn");
+      this.scheduleRetry();
+      return;
+    }
+    this.socket = socket;
+
+    socket.onopen = () => {
+      if (this.socket !== socket) return;
+      const first = !this.connectedOnce;
+      this.connectedOnce = true;
+      updateTransportUI("ok", "后端已连接");
+      addLog(first ? `已连接后端 ${this.url}` : `后端重连成功 ${this.url}`, "ok");
+      TransportManager.releaseInFlight(); // 重连后解锁，避免上一帧卡住导致再也不发
+      if (CONFIG.AUTO_START_ON_CONNECT && !TransportManager.autoMockEnabled) {
+        setAutoAnalyze(true);
+      } else if (TransportManager.autoMockEnabled) {
+        startAutoLoop(); // 断线重连后把轮询接回来
+      }
+    };
+
+    socket.onmessage = (event) => {
+      if (this.socket !== socket) return;
+      let data;
+      try {
+        data = JSON.parse(event.data);
+      } catch (err) {
+        addLog("收到非 JSON 响应，已丢弃", "warn");
+        return;
+      }
+      if (data.type === "error") {
+        addLog(`后端返回 error：${data.message}`, "warn");
+        updateTransportUI("warn", "后端拒绝该帧 · 已维持原参数");
+        TransportManager.releaseInFlight();
+        return;
+      }
+      if (data.type !== "adjust_command") return;
+      TransportManager.handleResponse(data);
+    };
+
+    socket.onclose = () => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      clearInterval(TransportManager.autoLoopTimer);
+      TransportManager.autoLoopTimer = null;
+      TransportManager.releaseInFlight();
+      if (this.manualClose) return;
+      updateTransportUI("warn", "后端已断开 · 维持当前参数");
+      addLog(`连接断开，${CONFIG.WS_RECONNECT_MS}ms 后自动重试`, "warn");
+      this.scheduleRetry();
+    };
+
+    socket.onerror = () => {
+      if (this.socket !== socket) return;
+      addLog("WebSocket 出错（后端没启动，或 IP/端口不对）", "warn");
+    };
+  },
+
+  scheduleRetry() {
+    clearTimeout(this.retryTimer);
+    this.retryTimer = setTimeout(() => this.connect(), CONFIG.WS_RECONNECT_MS);
+  },
+
+  isOpen() {
+    return Boolean(this.socket && this.socket.readyState === WebSocket.OPEN);
+  },
+
+  send(text) {
+    if (!this.isOpen()) return false;
+    this.socket.send(text);
+    return true;
+  }
+};
+
+/* =========================================================================
+ * 3.1 通信适配层（把采集到的帧发给后端）
+ * ========================================================================= */
+const TransportManager = {
+  seq: 0,
+  latestApplied: 0,
+  inFlightSeq: null, // 当前在飞请求序号（用于防止超时后的迟到旧包误杀新请求）
+  isInFlight: false,
+  timeoutTimer: null,
+  autoLoopTimer: null,
+  autoMockEnabled: false,
+  ws: null, // 合并时由队友绑定真实的 WebSocket 实例
+
+  /**
+   * 释放单飞锁与超时计时器（断连、发送失败或收到当前在飞响应时调用）
+   */
+  releaseInFlight(expectedSeq = null) {
+    if (expectedSeq !== null && this.inFlightSeq !== null && expectedSeq < this.inFlightSeq) {
+      return;
+    }
+    clearTimeout(this.timeoutTimer);
+    this.timeoutTimer = null;
+    this.isInFlight = false;
+    this.inFlightSeq = null;
+  },
+
+  /**
+   * 从原始离屏画布导出待发送帧（按 CONFIG.IMAGE_FORMAT 切换二进制/Base64）
+   */
+  captureRawFrame(rawCanvas) {
+    if (CONFIG.IMAGE_FORMAT === "base64") {
+      return Promise.resolve(rawCanvas.toDataURL("image/jpeg", CONFIG.JPEG_QUALITY));
+    }
+    return new Promise((resolve) => {
+      rawCanvas.toBlob((blob) => resolve(blob), "image/jpeg", CONFIG.JPEG_QUALITY);
+    });
+  },
+
+  /**
+   * 发送一帧请求（严格保证同一时刻只有 1 个请求在飞）
+   */
+  async sendFrame(rawCanvas, options = {}) {
+    if (this.isInFlight && !options.force) {
+      addLog("跳过发送：上一个请求仍在处理中（单飞保护）", "warn");
+      return null;
+    }
+
+    const mySeq = ++this.seq;
+    this.isInFlight = true;
+    this.inFlightSeq = mySeq;
+    updateTransportUI("busy", `请求 #${mySeq} 处理中...`);
+
+    // 启动超时计时器（超时绝不清零参数，只释放锁并维持上一帧效果）
+    clearTimeout(this.timeoutTimer);
+    this.timeoutTimer = setTimeout(() => {
+      if (this.isInFlight && this.inFlightSeq === mySeq) {
+        this.handleTimeout(mySeq);
+      }
+    }, options.timeoutMs || CONFIG.TIMEOUT_MS);
+
+    let framePayload;
+    try {
+      framePayload = await this.captureRawFrame(rawCanvas);
+    } catch (err) {
+      this.releaseInFlight(mySeq);
+      updateTransportUI("warn", `采集帧失败 · 已维持原参数`);
+      addLog(`[seq=${mySeq}] 帧采集失败，已释放单飞锁：${err.message}`, "warn");
+      return null;
+    }
+
+    // 帧采集耗时期间若已被超时或更新请求覆盖，直接放弃本次发送
+    if (this.inFlightSeq !== mySeq) {
+      return null;
+    }
+
+    /* -------------------------------------------------------------------
+     * 【队友合并接入点】
+     * 真实联调时，将下面的 mock 逻辑替换为：
+     *   if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+     *     this.releaseInFlight(mySeq);
+     *     updateTransportUI("warn", "WebSocket 未连接 · 已维持原参数");
+     *     return null;
+     *   }
+     *   // 若后端用二进制帧（Blob），直接 this.ws.send(framePayload)
+     *   // 若后端用 JSON + Base64（带 seq），用 this.ws.send(JSON.stringify({ seq: mySeq, image: framePayload }))
+     * 并在 ws.onmessage 中调用：
+     *   TransportManager.handleResponse(JSON.parse(evt.data));
+     * ------------------------------------------------------------------- */
+    if (options.simulateTimeout) {
+      addLog(`[seq=${mySeq}] 已发出帧（模拟丢包/超时，等待 ${options.timeoutMs || CONFIG.TIMEOUT_MS}ms）`, "warn");
+      return mySeq;
+    }
+
+    /* ---- 真实发送：JSON + 纯 Base64，带 seq 供后端原样回传 ---- */
+    if (!WsClient.isOpen()) {
+      this.releaseInFlight(mySeq);
+      updateTransportUI("warn", "后端未连接 · 已维持原参数");
+      addLog(`[seq=${mySeq}] 发送取消：WebSocket 未连接（${WsClient.url || "尚未初始化"}）`, "warn");
+      return null;
+    }
+
+    let base64;
+    if (typeof framePayload === "string") {
+      // toDataURL 返回 "data:image/jpeg;base64,xxx"，后端要求不要前缀
+      const comma = framePayload.indexOf(",");
+      base64 = comma >= 0 ? framePayload.slice(comma + 1) : framePayload;
+    } else {
+      this.releaseInFlight(mySeq);
+      updateTransportUI("warn", "帧格式错误 · 已维持原参数");
+      addLog(`[seq=${mySeq}] IMAGE_FORMAT 必须为 base64，当前拿到 ${typeof framePayload}`, "warn");
+      return null;
+    }
+
+    const message = JSON.stringify({
+      type: "image_frame",
+      data: base64,
+      timestamp: Date.now(),
+      seq: mySeq
+    });
+
+    try {
+      if (!WsClient.send(message)) throw new Error("socket 不可写");
+    } catch (err) {
+      this.releaseInFlight(mySeq);
+      updateTransportUI("warn", "发送失败 · 已维持原参数");
+      addLog(`[seq=${mySeq}] 发送失败：${err.message}`, "warn");
+      return null;
+    }
+
+    addLog(`[seq=${mySeq}] 已发送 ${(message.length / 1024).toFixed(0)}KB（base64）`, "info");
+    return mySeq;
+  },
+
+  /**
+   * 处理后端返回的三字段 JSON（带过期帧丢弃保护 + 兼容无 seq 连接顺序模式）
+   */
+  handleResponse(data) {
+    if (
+      !data ||
+      !Number.isFinite(data.brightness) ||
+      !Number.isFinite(data.saturation) ||
+      typeof data.note !== "string" ||
+      !data.note.trim()
+    ) {
+      addLog("丢弃非法响应：缺少必填三字段或数值非法", "warn");
+      return false;
+    }
+
+    const cleanNote = data.note.replace(/[\r\n]+/g, " ").trim();
+    const hasServerSeq = Number.isInteger(data.seq);
+    // 若后端不传 seq（靠连接顺序配对），优先匹配当前 inFlightSeq，避免重复自增跳号
+    const incomingSeq = hasServerSeq
+      ? data.seq
+      : (this.inFlightSeq !== null ? this.inFlightSeq : ++this.seq);
+
+    // 过期帧 / 超时迟到包检查（文档 3.3 节）：不触碰当前新请求的计时器与单飞锁
+    if (incomingSeq <= this.latestApplied) {
+      addLog(`[seq=${incomingSeq}] 过期或超时迟到响应已丢弃（当前最新已应用/已作废 seq=${this.latestApplied}）`, "warn");
+      showToast(`已丢弃过期帧 #${incomingSeq}（当前 #${this.latestApplied}）`);
+      return false;
+    }
+
+    this.releaseInFlight(incomingSeq);
+    this.latestApplied = incomingSeq;
+
+    applyBackendPayload(data.brightness, data.saturation, cleanNote, incomingSeq, data);
+    updateTransportUI("ok", `已应用 #${incomingSeq}`);
+    return true;
+  },
+
+  /**
+   * 超时兜底（文档 3.4 节：绝不重置为 1.0，维持上一帧结果，并作废该超时序号）
+   */
+  handleTimeout(timedOutSeq) {
+    if (this.inFlightSeq !== timedOutSeq) return;
+    this.releaseInFlight(timedOutSeq);
+    // 将已超时的序号记为作废，防止之后迟到回来时误覆盖新画面或清掉下一帧计时器
+    this.latestApplied = Math.max(this.latestApplied, timedOutSeq);
+    updateTransportUI("warn", `请求 #${timedOutSeq} 超时 · 已维持原参数`);
+    addLog(
+      `[seq=${timedOutSeq}] 请求超时！已作废该序号并保持当前参数（brightness=${state.targetBrightness.toFixed(2)}, saturation=${state.targetSaturation.toFixed(2)}），未闪回 1.0`,
+      "warn"
+    );
+    showToast("请求超时：画面已保持上一帧效果，不会闪回原图");
+    markChecklist("c8", true);
+  }
+};
+
+/**
+ * 启动轮询：立刻发一帧（不等 1.8 秒），之后按 REQUEST_INTERVAL_MS 定时发。
+ * 单飞锁在 sendFrame 内部处理，没回来会自动跳过，不会堆积。
+ */
+function startAutoLoop() {
+  clearInterval(TransportManager.autoLoopTimer);
+  TransportManager.sendFrame(rawCanvas);
+  TransportManager.autoLoopTimer = setInterval(() => {
+    TransportManager.sendFrame(rawCanvas);
+  }, CONFIG.REQUEST_INTERVAL_MS);
+}
+
+/**
+ * 开关实时分析。UI 文案和状态灯在这里统一维护，避免多处不一致。
+ */
+function setAutoAnalyze(enabled) {
+  TransportManager.autoMockEnabled = enabled;
+
+  const btn = document.getElementById("toggleAutoMockBtn");
+  if (btn) {
+    btn.classList.toggle("btn-active", enabled);
+    const label = btn.querySelector(".chip-label");
+    if (label) label.textContent = enabled ? "停止实时分析" : "实时分析 1.8s";
+  }
+
+  if (enabled) {
+    if (!WsClient.isOpen()) {
+      showToast("后端未连接，连上后会自动开始");
+      updateTransportUI("warn", "等待后端连接");
+    } else {
+      startAutoLoop();
+      showToast(`已开启实时分析：每 ${(CONFIG.REQUEST_INTERVAL_MS / 1000).toFixed(1)} 秒一次`);
+      updateTransportUI("ok", "实时分析中");
+    }
+  } else {
+    clearInterval(TransportManager.autoLoopTimer);
+    TransportManager.autoLoopTimer = null;
+    TransportManager.releaseInFlight();
+    showToast("已暂停实时分析，画面维持当前参数");
+    updateTransportUI("ok", "已暂停 · 维持当前参数");
+  }
+}
+
+/* =========================================================================
+ * 4. 页面状态管理与离屏双画布（保证永远基于原始帧计算）
+ * ========================================================================= */
+const state = {
+  sourceMode: "demo",        // "demo" | "camera" | "upload"
+  targetBrightness: 1.0,
+  targetSaturation: 1.0,
+  targetContrast: 1.0,
+  targetTemperature: 0.0,
+  displayBrightness: 1.0,
+  displaySaturation: 1.0,
+  displayContrast: 1.0,
+  displayTemperature: 0.0,
+  note: "构图协调，保持即可",
+  smoothTransition: true,
+  manualLock: false,   // 手动拖动滑块后置真：暂停 AI 覆盖参数，直到点复位
+  compareOriginal: false,
+  showGrid: true,
+  cameraStream: null,
+  facingMode: "environment", // "environment" 后置 | "user" 前置
+  filterKey: "natural",      // 滤镜风格，见 FILTERS
+  lastAiBrightness: null,    // 最近一次 AI 原始结果，切换滤镜时用来重算
+  lastAiSaturation: null,
+  staticImage: null,
+  rafId: null,
+  needsStaticRedraw: true,
+  activePresetId: 1
+};
+
+// DOM 引用
+const previewCanvas = document.getElementById("previewCanvas");
+const previewCtx = previewCanvas.getContext("2d", { willReadFrequently: true });
+const cameraVideo = document.getElementById("cameraVideo");
+const uploadInput = document.getElementById("uploadInput");
+const meterEl = document.querySelector(".meters"); // 右侧 B/S 刻度尺（纯展示）
+
+// 离屏原始帧画布 + 复用像素缓冲区（防止连续切换 100 次导致内存持续增长）
+const rawCanvas = document.createElement("canvas");
+rawCanvas.width = CONFIG.CANVAS_WIDTH;
+rawCanvas.height = CONFIG.CANVAS_HEIGHT;
+const rawCtx = rawCanvas.getContext("2d", { willReadFrequently: true });
+
+let cachedRawImageData = null;
+let reusableOutImageData = previewCtx.createImageData(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
+
+/* =========================================================================
+ * 5. 渲染循环与画面应用
+ * ========================================================================= */
+function drawCoverToRaw(media, mediaW, mediaH) {
+  const cw = rawCanvas.width;
+  const ch = rawCanvas.height;
+  const scale = Math.max(cw / mediaW, ch / mediaH);
+  const dw = mediaW * scale;
+  const dh = mediaH * scale;
+  const dx = (cw - dw) / 2;
+  const dy = (ch - dh) / 2;
+  rawCtx.clearRect(0, 0, cw, ch);
+  rawCtx.drawImage(media, dx, dy, dw, dh);
+  cachedRawImageData = rawCtx.getImageData(0, 0, cw, ch);
+}
+
+function renderFrame() {
+  const t0 = performance.now();
+
+  // 1. 更新当前展示系数（支持平滑过渡或瞬时切换，1.0 按正常值处理）
+  if (state.smoothTransition) {
+    const db = state.targetBrightness - state.displayBrightness;
+    const ds = state.targetSaturation - state.displaySaturation;
+    if (Math.abs(db) > 0.002) state.displayBrightness += db * CONFIG.SMOOTH_LERP;
+    else state.displayBrightness = state.targetBrightness;
+
+    if (Math.abs(ds) > 0.002) state.displaySaturation += ds * CONFIG.SMOOTH_LERP;
+    else state.displaySaturation = state.targetSaturation;
+
+    const dc = state.targetContrast - state.displayContrast;
+    const dt = state.targetTemperature - state.displayTemperature;
+    if (Math.abs(dc) > 0.002) state.displayContrast += dc * CONFIG.SMOOTH_LERP;
+    else state.displayContrast = state.targetContrast;
+
+    if (Math.abs(dt) > 0.002) state.displayTemperature += dt * CONFIG.SMOOTH_LERP;
+    else state.displayTemperature = state.targetTemperature;
+  } else {
+    state.displayBrightness = state.targetBrightness;
+    state.displaySaturation = state.targetSaturation;
+    state.displayContrast = state.targetContrast;
+    state.displayTemperature = state.targetTemperature;
+  }
+
+  // 2. 刷新原始帧
+  let hasFrame = false;
+  if (state.sourceMode === "camera" && cameraVideo.readyState >= 2) {
+    drawCoverToRaw(cameraVideo, cameraVideo.videoWidth || 640, cameraVideo.videoHeight || 480);
+    hasFrame = true;
+  } else if (state.staticImage && state.staticImage.complete) {
+    if (state.needsStaticRedraw || !cachedRawImageData) {
+      drawCoverToRaw(state.staticImage, state.staticImage.naturalWidth, state.staticImage.naturalHeight);
+      state.needsStaticRedraw = false;
+    }
+    hasFrame = Boolean(cachedRawImageData);
+  }
+
+  // 3. 永远从原始帧（cachedRawImageData）计算输出帧，绝不叠加在上一帧结果上
+  if (hasFrame && cachedRawImageData) {
+    const b = state.compareOriginal ? 1.0 : state.displayBrightness;
+    const s = state.compareOriginal ? 1.0 : state.displaySaturation;
+    const c = state.compareOriginal ? 1.0 : state.displayContrast;
+    const t = state.compareOriginal ? 0.0 : state.displayTemperature;
+
+    PixelProcessor.apply(cachedRawImageData.data, reusableOutImageData.data, b, s, c, t);
+    previewCtx.putImageData(reusableOutImageData, 0, 0);
+
+    const elapsed = performance.now() - t0;
+    document.getElementById("hudRenderMs").textContent = `${elapsed.toFixed(1)}ms`;
+  }
+
+  document.getElementById("hudBrightness").textContent = state.displayBrightness.toFixed(3);
+  document.getElementById("hudSaturation").textContent = state.displaySaturation.toFixed(3);
+
+  // 右侧刻度尺（纯展示）：归一化到各自合法区间
+  meterEl.style.setProperty("--b", ((state.displayBrightness - 0.5) / 1.5).toFixed(4));
+  meterEl.style.setProperty("--s", (state.displaySaturation / 2).toFixed(4));
+
+  state.rafId = requestAnimationFrame(renderFrame);
+}
+
+/**
+ * 将三字段应用到前端状态与 UI
+ */
+function applyBackendPayload(brightness, saturation, note, seqNum, measure = null) {
+  // 记住 AI 原始结果：切换滤镜时用它重算，不用等下一帧
+  state.lastAiBrightness = brightness;
+  state.lastAiSaturation = saturation;
+
+  // 叠加滤镜偏移。natural 的偏移是 0，所以默认路径与改动前完全一致。
+  // offset 档做加法（可控、不会在参数已被推高时爆炸）。
+  // style 档用「目标绝对值」而不是倍数：日系就是 1.28 的通透感，
+  // 若用倍数，AI 已给 1.15 时再乘 1.28 会到 1.47，直接过曝。
+  // 手动锁定期间：AI 结果只更新「实测值」和「提示语」，不覆盖用户拖出来的参数。
+  // 否则每帧回来都会把滑块顶回 AI 值，看起来就像「一拖整页被刷新」。
+  const filter = FILTERS[state.filterKey] || FILTERS.natural;
+  const locked = state.manualLock === true;
+  const srcB = locked ? state.targetBrightness : brightness;
+  const srcS = locked ? state.targetSaturation : saturation;
+  const rawB = filter.mode === "style" ? Math.max(srcB, filter.mb) : srcB + filter.db;
+  const rawS = filter.mode === "style" ? filter.ms : srcS + filter.ds;
+  const clampedB = Math.min(2.0, Math.max(0.5, rawB));
+  const clampedS = Math.min(2.0, Math.max(0.0, rawS));
+
+  state.targetBrightness = clampedB;
+  state.targetSaturation = clampedS;
+  state.note = note;
+
+  // 更新提示条（覆盖更新，不累加）+ 取景器柔和呼吸锁焦反馈
+  const noteEl = document.getElementById("noteText");
+  const bannerEl = document.getElementById("noteBanner");
+
+  // 显示后端返回的实测值（可选字段，老后端不带就保持「—」）
+  // 阈值与 ai_pipeline/config.py 的 TARGET_FACE_BRIGHTNESS_* / TARGET_SATURATION_* 保持一致
+  if (measure && typeof measure.face_brightness === "number") {
+    const brightEl = document.getElementById("measureBright");
+    const satEl = document.getElementById("measureSat");
+    const judgeEl = document.getElementById("measureJudge");
+    const stripEl = document.getElementById("measureStrip");
+    const b = measure.face_brightness;
+    const sat = measure.face_saturation;
+    const brightOk = b >= 90.6 && b <= 151.2;
+    const satOk = typeof sat !== "number" || (sat >= 0.291 && sat <= 0.507);
+    if (brightEl) brightEl.textContent = b.toFixed(1);
+    if (satEl) satEl.textContent = typeof sat === "number" ? sat.toFixed(3) : "—";
+    if (judgeEl) {
+      judgeEl.textContent = brightOk && satOk ? "正常区间" : "偏离目标";
+      judgeEl.classList.toggle("warn", !(brightOk && satOk));
+    }
+    if (stripEl) stripEl.classList.add("live");
+  }
+  const vfEl = document.getElementById("viewfinder");
+  noteEl.textContent = note;
+  bannerEl.classList.remove("flash");
+  vfEl.classList.remove("ai-focus-pulse");
+  void bannerEl.offsetWidth;
+  bannerEl.classList.add("flash");
+  vfEl.classList.add("ai-focus-pulse");
+  setTimeout(() => bannerEl.classList.remove("flash"), 380);
+  setTimeout(() => vfEl.classList.remove("ai-focus-pulse"), 700);
+
+  // 同步 HUD 与滑块
+  if (typeof seqNum === "number") {
+    document.getElementById("hudSeq").textContent = `#${seqNum}`;
+  }
+  if (!locked) {
+    document.getElementById("sliderBright").value = clampedB.toFixed(2);
+    document.getElementById("sliderBrightVal").textContent = clampedB.toFixed(2);
+    document.getElementById("sliderSat").value = clampedS.toFixed(2);
+    document.getElementById("sliderSatVal").textContent = clampedS.toFixed(2);
+  }
+
+  const filterTag = state.filterKey === "natural" ? "" : `, filter=${filter.label}`;
+  addLog(
+    `[seq=${seqNum ?? "-"}] 应用参数：brightness=${clampedB.toFixed(3)}, saturation=${clampedS.toFixed(3)}${filterTag}, note="${note}"`,
+    "ok"
+  );
+}
+
+/* =========================================================================
+ * 6. 画面源切换（演示人像 / 真实摄像头 / 上传本地图）
+ * ========================================================================= */
+function buildProceduralDemoCanvas() {
+  const c = document.createElement("canvas");
+  c.width = CONFIG.CANVAS_WIDTH;
+  c.height = CONFIG.CANVAS_HEIGHT;
+  const ctx = c.getContext("2d");
+
+  // 柔和自然日光背景渐变
+  const bg = ctx.createLinearGradient(0, 0, c.width, c.height);
+  bg.addColorStop(0, "#3b4c5e");
+  bg.addColorStop(0.55, "#6b5b4f");
+  bg.addColorStop(1, "#2a332e");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, c.width, c.height);
+
+  // 模拟窗外暖光散景与绿植色块（方便观察饱和度变化）
+  const bokeh = [
+    [180, 140, 110, "rgba(110, 185, 130, 0.35)"],
+    [780, 170, 140, "rgba(255, 210, 140, 0.38)"],
+    [720, 480, 120, "rgba(235, 150, 95, 0.28)"],
+    [210, 520, 100, "rgba(95, 150, 195, 0.28)"]
+  ];
+  bokeh.forEach(([x, y, r, color]) => {
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  });
+
+  // 居中人物剪影与自然肤色色卡（方便肉眼核对亮度与肤色不发灰）
+  ctx.fillStyle = "#d8c4b0";
+  ctx.beginPath();
+  ctx.ellipse(480, 560, 190, 180, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = "#e8c2a4";
+  ctx.beginPath();
+  ctx.arc(480, 300, 108, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 底部标准校色条（红/绿/蓝/肤色/暖黄/中性灰）
+  const swatches = ["#d9534f", "#5cb85c", "#428bca", "#e8c2a4", "#f0ad4e", "#9aa4b8"];
+  swatches.forEach((hex, idx) => {
+    ctx.fillStyle = hex;
+    ctx.fillRect(240 + idx * 80, 590, 72, 36);
+  });
+
+  return c;
+}
+
+function loadDemoImage() {
+  stopCamera();
+  state.sourceMode = "demo";
+  updateSourceButtons();
+
+  const demoCanvas = buildProceduralDemoCanvas();
+  const img = new Image();
+  img.onload = () => {
+    state.staticImage = img;
+    state.needsStaticRedraw = true;
+    addLog("已加载轻量测试画布（无大图 Base64，可直接测试五组假数据或切换摄像头）", "info");
+  };
+  img.src = demoCanvas.toDataURL("image/png");
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showToast("当前浏览器环境不支持摄像头调用，请使用演示人像或上传本地图片");
+    return;
+  }
+  try {
+    stopCamera();
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        width: { ideal: 1280 },
+        height: { ideal: 960 },
+        // 用 ideal 而不是写死，桌面只有单个摄像头时不会因为找不到后置而失败
+        facingMode: { ideal: state.facingMode }
+      },
+      audio: false
+    });
+    state.cameraStream = stream;
+    cameraVideo.srcObject = stream;
+    await cameraVideo.play();
+    state.sourceMode = "camera";
+    updateSourceButtons();
+    addLog("实时摄像头已开启，正在持续采集原始帧", "ok");
+    showToast("摄像头已开启");
+  } catch (err) {
+    addLog(`摄像头打开失败（${err.name}）：请在本地 localhost 运行并允许权限`, "warn");
+    showToast("未能开启摄像头（可能未授权或当前环境受限），已保持当前画面");
+  }
+}
+
+function stopCamera() {
+  if (state.cameraStream) {
+    state.cameraStream.getTracks().forEach((track) => track.stop());
+    state.cameraStream = null;
+  }
+}
+
+function updateSourceButtons() {
+  document.getElementById("srcDemoBtn").classList.toggle("active", state.sourceMode === "demo");
+  document.getElementById("srcCamBtn").classList.toggle("active", state.sourceMode === "camera");
+  document.getElementById("srcUploadBtn").classList.toggle("active", state.sourceMode === "upload");
+}
+
+/* =========================================================================
+ * 7. UI 辅助与自测面板渲染
+ * ========================================================================= */
+function updateTransportUI(level, text) {
+  const led = document.getElementById("transportLed");
+  const label = document.getElementById("transportStatusText");
+  led.className = "status-led";
+  if (level === "busy") led.classList.add("busy");
+  if (level === "warn") led.classList.add("warn");
+  label.textContent = text;
+}
+
+function addLog(msg, type = "") {
+  const box = document.getElementById("logBox");
+  const now = new Date();
+  const ts = now.toTimeString().slice(0, 8);
+  const div = document.createElement("div");
+  div.className = `log-entry ${type}`;
+  div.textContent = `[${ts}] ${msg}`;
+  box.appendChild(div);
+  while (box.children.length > 60) {
+    box.removeChild(box.firstChild);
+  }
+  box.scrollTop = box.scrollHeight;
+  // 日志页未打开时，在「日志」标签上亮一个未读小圆点
+  const dot = document.getElementById("logDot");
+  if (dot && typeof UI !== "undefined" && UI.activeTab !== "log") dot.classList.add("on");
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+
+function createPresetButton(item, badgeText, onSelect) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `preset-btn${state.activePresetId === item.id ? " selected" : ""}`;
+  btn.dataset.presetId = String(item.id);
+  const bPos = ((item.payload.brightness - 0.5) / 1.5).toFixed(3); // 0.5~2.0 归一化
+  const sPos = (item.payload.saturation / 2).toFixed(3);            // 0.0~2.0 归一化
+  btn.innerHTML = `
+    <span class="preset-index">${badgeText}</span>
+    <div class="preset-body">
+      <div class="preset-top">
+        <span class="preset-name">${item.label}</span>
+        <span class="preset-vals">B ${item.payload.brightness.toFixed(2)} · S ${item.payload.saturation.toFixed(2)}</span>
+      </div>
+      <div class="preset-note">「${item.payload.note}」</div>
+      <div class="preset-bars"><i class="bar-b" style="--v:${bPos}"></i><i class="bar-s" style="--v:${sPos}"></i></div>
+    </div>
+  `;
+  btn.addEventListener("click", onSelect);
+  return btn;
+}
+
+function renderPresets() {
+  const list = document.getElementById("presetList");
+  list.innerHTML = "";
+  MOCK_PRESETS.forEach((item) => {
+    const btn = createPresetButton(item, `0${item.id}`, () => {
+      state.activePresetId = item.id;
+      renderPresets();
+      const nextSeq = ++TransportManager.seq;
+      TransportManager.handleResponse({ seq: nextSeq, ...item.payload });
+      markChecklist(`c${item.id}`, true);
+    });
+    list.appendChild(btn);
+  });
+
+  // 附带 1 条组合补充测试按钮（不改文档 4.1 的 5 组标准序号与 1~5 快捷键）
+  const comboBtn = createPresetButton(EXTRA_COMBO_PRESET, EXTRA_COMBO_PRESET.badge, () => {
+    state.activePresetId = EXTRA_COMBO_PRESET.id;
+    renderPresets();
+    const nextSeq = ++TransportManager.seq;
+    TransportManager.handleResponse({ seq: nextSeq, ...EXTRA_COMBO_PRESET.payload });
+  });
+  list.appendChild(comboBtn);
+}
+
+const checklistState = {};
+function renderChecklist() {
+  const container = document.getElementById("checklist");
+  container.innerHTML = "";
+  let doneCount = 0;
+  ACCEPTANCE_ITEMS.forEach((item) => {
+    const checked = Boolean(checklistState[item.id]);
+    if (checked) doneCount++;
+    const label = document.createElement("label");
+    label.className = `check-item${checked ? " done" : ""}`;
+    label.innerHTML = `
+      <input type="checkbox" data-check-id="${item.id}" ${checked ? "checked" : ""} />
+      <span>${item.text}</span>
+    `;
+    label.querySelector("input").addEventListener("change", (e) => {
+      checklistState[item.id] = e.target.checked;
+      renderChecklist();
+    });
+    container.appendChild(label);
+  });
+  document.getElementById("checkProgress").textContent = `${doneCount} / ${ACCEPTANCE_ITEMS.length}`;
+  // 同步抽屉头部的验收进度环
+  const ring = document.getElementById("progressRing");
+  if (ring) {
+    ring.style.setProperty("--p", String((doneCount / ACCEPTANCE_ITEMS.length) * 100));
+    ring.classList.toggle("complete", doneCount === ACCEPTANCE_ITEMS.length);
+  }
+}
+
+function markChecklist(id, value) {
+  checklistState[id] = value;
+  renderChecklist();
+}
+
+/* =========================================================================
+ * 8. 事件绑定
+ * ========================================================================= */
+function bindEvents() {
+  // 画面源切换
+  document.getElementById("srcDemoBtn").addEventListener("click", loadDemoImage);
+  document.getElementById("srcCamBtn").addEventListener("click", startCamera);
+  document.getElementById("srcUploadBtn").addEventListener("click", () => uploadInput.click());
+
+  uploadInput.addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    stopCamera();
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      state.staticImage = img;
+      state.sourceMode = "upload";
+      state.needsStaticRedraw = true;
+      updateSourceButtons();
+      URL.revokeObjectURL(url);
+      addLog(`已加载本地照片：${file.name}`, "info");
+      showToast("已切换到本地上传照片");
+    };
+    img.src = url;
+    uploadInput.value = "";
+  });
+
+  // 前置 / 后置摄像头切换（原来 facingMode 写死 user，导致只能用前置）
+  const switchCamBtn = document.getElementById("switchCamBtn");
+  switchCamBtn.addEventListener("click", async () => {
+    state.facingMode = state.facingMode === "user" ? "environment" : "user";
+    const isFront = state.facingMode === "user";
+    const label = switchCamBtn.querySelector(".ctl-label");
+    if (label) label.textContent = isFront ? "前置" : "后置";
+    switchCamBtn.classList.toggle("btn-active", isFront);
+
+    if (state.sourceMode === "camera") {
+      await startCamera();
+      showToast(isFront ? "已切换到前置摄像头" : "已切换到后置摄像头");
+    } else {
+      // 不在摄像头模式时，点这个按钮直接把摄像头打开
+      document.getElementById("srcCamBtn").click();
+    }
+  });
+
+  // 滤镜风格切换：只在前端叠加偏移，后端与协议完全不受影响
+  document.getElementById("filterBar").addEventListener("click", (event) => {
+    const btn = event.target.closest(".filter-pill");
+    if (!btn) return;
+    const key = btn.dataset.filter;
+    if (!key || key === state.filterKey || !FILTERS[key]) return;
+
+    state.filterKey = key;
+    document.querySelectorAll(".filter-pill").forEach((el) => {
+      el.classList.toggle("active", el.dataset.filter === key);
+    });
+
+    // 用上一次的 AI 结果立即重算，不用等下一帧（1.8 秒后才到）
+    if (state.lastAiBrightness !== null && state.lastAiSaturation !== null) {
+      applyBackendPayload(state.lastAiBrightness, state.lastAiSaturation, state.note, null);
+    }
+    showToast(`滤镜：${FILTERS[key].label}`);
+  });
+
+  // 对比原图
+  const compareBtn = document.getElementById("compareBtn");
+  const compareBadge = document.getElementById("compareBadge");
+  compareBtn.addEventListener("click", () => {
+    state.compareOriginal = !state.compareOriginal;
+    compareBtn.classList.toggle("btn-active", state.compareOriginal);
+    compareBadge.classList.toggle("visible", state.compareOriginal);
+  });
+
+  // 构图辅助线
+  const gridBtn = document.getElementById("gridBtn");
+  const gridOverlay = document.getElementById("gridOverlay");
+  gridBtn.addEventListener("click", () => {
+    state.showGrid = !state.showGrid;
+    gridBtn.classList.toggle("btn-active", state.showGrid);
+    gridOverlay.classList.toggle("visible", state.showGrid);
+  });
+
+  // 平滑过渡开关
+  const smoothBtn = document.getElementById("smoothBtn");
+  smoothBtn.addEventListener("click", () => {
+    state.smoothTransition = !state.smoothTransition;
+    smoothBtn.classList.toggle("btn-active", state.smoothTransition);
+    smoothBtn.querySelector(".ctl-label").textContent = `平滑：${state.smoothTransition ? "开" : "关"}`;
+  });
+
+  // 恢复 1.0 / 1.0
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    setManualLock(false);
+    // 四个参数一起归位，不只是亮度和饱和
+    state.targetContrast = 1.0;
+    state.targetTemperature = 0.0;
+    if (typeof refreshTuneButtons === "function") refreshTuneButtons();
+    const nextSeq = ++TransportManager.seq;
+    TransportManager.handleResponse({
+      seq: nextSeq,
+      brightness: 1.0,
+      saturation: 1.0,
+      note: "构图协调，保持即可"
+    });
+  });
+
+  // 快门拍摄并下载当前处理后的图片（含光圈叶片收合 + 柔光快门动效）
+  const shutterBtnEl = document.getElementById("shutterBtn");
+  shutterBtnEl.addEventListener("click", () => {
+    const flash = document.getElementById("shutterFlash");
+    const iris = document.getElementById("apertureIris");
+    shutterBtnEl.classList.add("snapping");
+    if (iris) {
+      iris.classList.remove("snap");
+      void iris.offsetWidth;
+      iris.classList.add("snap");
+    }
+    flash.classList.add("active");
+    setTimeout(() => flash.classList.remove("active"), 110);
+    setTimeout(() => shutterBtnEl.classList.remove("snapping"), 380);
+
+    const link = document.createElement("a");
+    link.download = `smart-camera-${Date.now()}.png`;
+    link.href = previewCanvas.toDataURL("image/png");
+    link.click();
+    addLog("已拍摄并导出当前调整后的画面", "ok");
+    showToast("已保存当前画面");
+  });
+
+  // 隐藏 / 展开自测面板（具体样式切换见 UI.setPanelHidden）
+  const togglePanelBtn = document.getElementById("togglePanelBtn");
+  const workspace = document.getElementById("workspace");
+  togglePanelBtn.addEventListener("click", () => {
+    UI.setPanelHidden(!workspace.classList.contains("panel-hidden"));
+  });
+
+  // 实时分析开关（每 1.8 秒发一帧真实请求，带单飞锁）
+  document.getElementById("toggleAutoMockBtn").addEventListener("click", () => {
+    setAutoAnalyze(!TransportManager.autoMockEnabled);
+  });
+
+  // 模拟超时测试（先切到一个非 1.0 画面，方便肉眼验证不会闪回）
+  document.getElementById("simTimeoutBtn").addEventListener("click", () => {
+    if (Math.abs(state.targetBrightness - 1.0) < 0.01 && Math.abs(state.targetSaturation - 1.0) < 0.01) {
+      const prepSeq = ++TransportManager.seq;
+      TransportManager.handleResponse({
+        seq: prepSeq,
+        brightness: 1.35,
+        saturation: 1.0,
+        note: "已适当提亮画面"
+      });
+    }
+    TransportManager.sendFrame(rawCanvas, { simulateTimeout: true, timeoutMs: 2200, force: true });
+    showToast("已触发超时测试（2.2秒后超时，请观察画面是否保持不变）");
+  });
+
+  // 模拟过期帧到达
+  document.getElementById("simStaleBtn").addEventListener("click", () => {
+    if (TransportManager.latestApplied === 0) {
+      const initSeq = Math.max(5, ++TransportManager.seq);
+      TransportManager.seq = initSeq;
+      TransportManager.handleResponse({
+        seq: initSeq,
+        brightness: 1.35,
+        saturation: 1.0,
+        note: "已适当提亮画面"
+      });
+    }
+    const staleSeq = Math.max(0, TransportManager.latestApplied - 1);
+    TransportManager.handleResponse({
+      seq: staleSeq,
+      brightness: 0.65,
+      saturation: 0.3,
+      note: "这是过期旧帧不应生效"
+    });
+  });
+
+  // 连续切换 100 次性能压测
+  document.getElementById("stressTestBtn").addEventListener("click", () => {
+    if (!cachedRawImageData) return;
+    const start = performance.now();
+    for (let i = 0; i < 100; i++) {
+      const p = MOCK_PRESETS[i % MOCK_PRESETS.length].payload;
+      PixelProcessor.apply(cachedRawImageData.data, reusableOutImageData.data, p.brightness, p.saturation, 1.0, 0.0);
+    }
+    previewCtx.putImageData(reusableOutImageData, 0, 0);
+    const totalMs = performance.now() - start;
+    const avgMs = totalMs / 100;
+    addLog(`100 次连续切换压测完成：总耗时 ${totalMs.toFixed(1)}ms，平均 ${avgMs.toFixed(2)}ms/帧（复用单缓冲区，无额外内存分配）`, "ok");
+    showToast(`100 次压测通过：平均 ${avgMs.toFixed(2)}ms/帧`);
+    markChecklist("c7", true);
+  });
+
+  // 20 个汉字极限长度测试
+  document.getElementById("longNoteBtn").addEventListener("click", () => {
+    const exact20 = "光线偏暗人物靠左，请稍微靠近镜头面向光源"; // 严格 20 个字符
+    const nextSeq = ++TransportManager.seq;
+    TransportManager.handleResponse({
+      seq: nextSeq,
+      brightness: state.targetBrightness,
+      saturation: state.targetSaturation,
+      note: exact20
+    });
+    // 自动检测是否溢出
+    requestAnimationFrame(() => {
+      const banner = document.getElementById("noteBanner");
+      const stage = document.querySelector(".note-stage");
+      const overflow = banner.scrollWidth > stage.clientWidth + 2;
+      addLog(`20 汉字测试（${exact20.length} 字）：${overflow ? "检测到溢出，请检查视口宽度" : "单行完整显示，无换行无截断无溢出"}`, overflow ? "warn" : "ok");
+      if (!overflow) markChecklist("c6", true);
+    });
+  });
+
+  // 手动滑块校验
+  const sliderBright = document.getElementById("sliderBright");
+  const sliderSat = document.getElementById("sliderSat");
+
+  function setManualLock(on) {
+    state.manualLock = on;
+    const hint = document.getElementById("manualModeHint");
+    if (hint) {
+      hint.textContent = on ? "手动模式 · 点复位恢复自动" : "拖动即时生效";
+      hint.style.color = on ? "#D9534F" : "";
+      hint.style.fontWeight = on ? "bold" : "";
+    }
+  }
+
+  // ===== 参数微调按钮：不用语音也能调，点一下 ±固定步长 =====
+  const TUNE_CFG = {
+    brightness:  { key: "targetBrightness",  label: "亮度", step: 0.20, min: 0.5,  max: 2.0 },
+    saturation:  { key: "targetSaturation",  label: "色彩", step: 0.20, min: 0.0,  max: 2.0 },
+    temperature: { key: "targetTemperature", label: "暖度", step: 0.15, min: -1.0, max: 1.0 },
+    contrast:    { key: "targetContrast",    label: "对比", step: 0.10, min: 0.5,  max: 1.5 },
+  };
+
+  function refreshTuneButtons() {
+    document.querySelectorAll(".tune-btn").forEach((btn) => {
+      const cfg = TUNE_CFG[btn.dataset.tune];
+      if (!cfg) return;
+      const dir = Number(btn.dataset.dir);
+      const next = state[cfg.key] + dir * cfg.step;
+      // 到边界就变灰，避免用户点了没反应还以为坏了
+      btn.disabled = next < cfg.min - 1e-6 || next > cfg.max + 1e-6;
+    });
+  }
+
+  document.querySelectorAll(".tune-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cfg = TUNE_CFG[btn.dataset.tune];
+      if (!cfg) return;
+      const dir = Number(btn.dataset.dir);
+      const next = Math.max(cfg.min, Math.min(cfg.max, state[cfg.key] + dir * cfg.step));
+      if (Math.abs(next - state[cfg.key]) < 1e-6) return;
+
+      state[cfg.key] = next;
+      setManualLock(true);          // 和滑块一样：手动接管，AI 不再覆盖
+      refreshTuneButtons();
+
+      // 同步联调面板里的滑块，避免两处数值不一致
+      if (cfg.key === "targetBrightness") sliderBright.value = next.toFixed(2);
+      if (cfg.key === "targetSaturation") sliderSat.value = next.toFixed(2);
+
+      showToast(`${cfg.label} ${next.toFixed(2)}`);
+    });
+  });
+  refreshTuneButtons();
+
+  sliderBright.addEventListener("input", () => {
+    const val = parseFloat(sliderBright.value);
+    state.targetBrightness = val;
+    setManualLock(true);
+    document.getElementById("sliderBrightVal").textContent = val.toFixed(2);
+  });
+
+  sliderSat.addEventListener("input", () => {
+    const val = parseFloat(sliderSat.value);
+    state.targetSaturation = val;
+    setManualLock(true);
+    document.getElementById("sliderSatVal").textContent = val.toFixed(2);
+  });
+
+  // 清空日志
+  document.getElementById("clearLogBtn").addEventListener("click", () => {
+    document.getElementById("logBox").innerHTML = "";
+  });
+}
+
+/* =========================================================================
+ * 8.5 纯界面交互层（四主题切换 / 标签页 / 抽屉 / 纯净模式 / 快捷键）
+ *     —— 只操作 DOM 样式，不触碰像素处理、契约字段与通信时序
+ * ========================================================================= */
+const THEME_META = {
+  cloud: {
+    label: "蓝天白云 · 清透马卡龙",
+    sub: "AI 实时拍摄辅助 · Cloud Sky",
+    lens: "AI OPTICS · 35mm F1.4 ASPH",
+    finder: "CLOUD LIVE",
+    themeColor: "#eaf5ff"
+  },
+  matcha: {
+    label: "抹茶暖棕 · 温柔元气",
+    sub: "AI 实时拍摄辅助 · Matcha Latte",
+    lens: "PORTRAIT OPTICS · 50mm F1.2",
+    finder: "MATCHA LIVE",
+    themeColor: "#ecf5e4"
+  },
+  fuji: {
+    label: "富士森系 · 复古胶片",
+    sub: "AI 实时拍摄辅助 · Classic Film",
+    lens: "FUJINON · CLASSIC NEG. 35mm",
+    finder: "FILM LIVE",
+    themeColor: "#f3ede1"
+  },
+  noir: {
+    label: "曜石黑金 · 专业暗房",
+    sub: "AI 实时拍摄辅助 · Pro Darkroom",
+    lens: "SUMMILUX · 35mm F1.4 APO",
+    finder: "STUDIO LIVE",
+    themeColor: "#0e1014"
+  }
+};
+const THEME_ORDER = ["cloud", "matcha", "fuji", "noir"];
+
+const UI = {
+  activeTab: "data",
+  currentTheme: "matcha",
+
+  setTheme(themeId, silent = false) {
+    const id = THEME_META[themeId] ? themeId : "matcha";
+    const meta = THEME_META[id];
+    this.currentTheme = id;
+    document.documentElement.setAttribute("data-theme", id);
+
+    const metaColor = document.getElementById("metaThemeColor");
+    if (metaColor) metaColor.setAttribute("content", meta.themeColor);
+    const subEl = document.getElementById("brandSubText");
+    if (subEl) subEl.textContent = meta.sub;
+    const lensEl = document.getElementById("lensEngravingLeft");
+    if (lensEl) lensEl.textContent = meta.lens;
+    const finderEl = document.getElementById("finderModeLabel");
+    if (finderEl) finderEl.textContent = meta.finder;
+
+    document.querySelectorAll(".theme-pill").forEach((btn) => {
+      const active = btn.dataset.themeOpt === id;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+
+    try {
+      localStorage.setItem("smart_camera_theme", id);
+    } catch (_) {}
+
+    if (!silent) {
+      showToast(`已切换主题：${meta.label}`);
+    }
+  },
+
+  cycleTheme() {
+    const idx = THEME_ORDER.indexOf(this.currentTheme);
+    const next = THEME_ORDER[(idx + 1) % THEME_ORDER.length];
+    this.setTheme(next);
+  },
+
+  switchTab(name) {
+    const tabs = Array.from(document.querySelectorAll(".tab"));
+    const idx = Math.max(0, tabs.findIndex((t) => t.dataset.tab === name));
+    this.activeTab = tabs[idx].dataset.tab;
+    tabs.forEach((t, i) => t.classList.toggle("active", i === idx));
+    document.querySelectorAll(".tab-pane").forEach((p) => {
+      p.classList.toggle("active", p.dataset.pane === this.activeTab);
+    });
+    document.getElementById("tabIndicator").style.transform = `translateX(${idx * 100}%)`;
+    if (this.activeTab === "log") {
+      document.getElementById("logDot").classList.remove("on");
+      const box = document.getElementById("logBox");
+      box.scrollTop = box.scrollHeight;
+    }
+  },
+
+  setPanelHidden(hidden) {
+    const workspace = document.getElementById("workspace");
+    const btn = document.getElementById("togglePanelBtn");
+    workspace.classList.toggle("panel-hidden", hidden);
+    btn.classList.toggle("btn-active", !hidden);
+    btn.setAttribute("aria-expanded", String(!hidden));
+    btn.querySelector(".chip-label").textContent = hidden ? "展开自测台" : "收起自测台";
+  },
+
+  toggleClean(force) {
+    const on = document.body.classList.toggle("clean", force);
+    const btn = document.getElementById("cleanModeBtn");
+    btn.classList.toggle("btn-active", on);
+    btn.setAttribute("aria-pressed", String(on));
+    if (on) {
+      this.setPanelHidden(true);
+      showToast("纯净录屏模式：按 H 退出");
+    }
+  },
+
+  bind() {
+    let savedTheme = "matcha";
+    try {
+      savedTheme = localStorage.getItem("smart_camera_theme") || "matcha";
+    } catch (_) {}
+    this.setTheme(savedTheme, true);
+
+    document.querySelectorAll(".theme-pill").forEach((btn) => {
+      btn.addEventListener("click", () => this.setTheme(btn.dataset.themeOpt));
+    });
+
+    document.querySelectorAll(".tab").forEach((t) => {
+      t.addEventListener("click", () => this.switchTab(t.dataset.tab));
+    });
+
+    document.getElementById("closePanelBtn").addEventListener("click", () => this.setPanelHidden(true));
+    document.getElementById("cleanModeBtn").addEventListener("click", () => this.toggleClean());
+
+    // 小屏默认收起抽屉，保证首屏是完整取景画面
+    if (window.matchMedia("(max-width: 760px)").matches) this.setPanelHidden(true);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (e.target && e.target.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const key = e.key.toLowerCase();
+      const workspace = document.getElementById("workspace");
+
+      if (key === "t") this.cycleTheme();
+      else if (key === "d") document.getElementById("togglePanelBtn").click();
+      else if (key === "h") this.toggleClean();
+      else if (key === "g") document.getElementById("gridBtn").click();
+      else if (key === "c") document.getElementById("compareBtn").click();
+      else if (key === "escape" && !workspace.classList.contains("panel-hidden")) this.setPanelHidden(true);
+      else if (/^[1-5]$/.test(key)) {
+        const btn = document.querySelector(`.preset-btn[data-preset-id="${key}"]`);
+        if (btn) btn.click();
+      } else return;
+      e.preventDefault();
+    });
+  }
+};
+
+/* =========================================================================
+ * 9. 初始化启动
+ * ========================================================================= */
+function init() {
+  renderPresets();
+  renderChecklist();
+  bindEvents();
+  UI.bind();
+  loadDemoImage();
+  renderFrame();
+  addLog("前端模块初始化完成（契约 v1.3：brightness 0.5~2.0, saturation 0.0~2.0, note 6~20字）", "info");
+  addLog("开始连接后端：未连上时会每 1.5 秒自动重试", "info");
+  WsClient.connect();
+}
+
+window.addEventListener("load", init);

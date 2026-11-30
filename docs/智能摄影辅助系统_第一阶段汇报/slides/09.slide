@@ -1,0 +1,79 @@
+const rounds = [
+  { n: '第一轮', in: '只给图片', out: '光线从侧面打来，照亮了脸的右侧，形成自然的光影对比', bad: '全是描述，不是建议', color: '#D9534F' },
+  { n: '第二轮', in: '给数据 + 好坏示例', out: '脸朝向画面中心，保持', bad: '照抄示例，5 张里 3 张都是「保持」', color: '#D9534F' },
+  { n: '第三轮', in: '强制每句必须含动作词', out: '保持正对镜头，微微低头', bad: '过度约束导致坍缩，4 张都是「保持」或「理头发」', color: '#D9534F' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>转折四 · 重定位</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>09</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 102, left: 96, width: 1088 }}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Box style={{ background: '#1E4FA8', borderRadius: 3, paddingLeft: 10, paddingRight: 10, paddingTop: 3, paddingBottom: 3 }}>
+        <Text style={{ fontSize: 15, color: '#FFFFFF', fontWeight: 'bold' }}>第四次转向</Text>
+      </Box>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#0E3F8C' }}>让它直接说话，三轮全败</Text>
+    </Box>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 8 }}>
+      既然判场景没用，那就换一个任务：直接写建议。试了三轮。
+    </Text>
+  </Box>
+
+  {/* 三轮 */}
+  <Box style={{ position: 'absolute', top: 196, left: 96, width: 1088, flexDirection: 'row', gap: 18 }}>
+    {rounds.map((r, i) => (
+      <Box key={i} style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 18, paddingBottom: 18, paddingLeft: 18, paddingRight: 18 }}>
+        <Text style={{ fontSize: 15, color: '#8B97A8', letterSpacing: 1 }}>{r.n}</Text>
+        <Text style={{ fontSize: 19, fontWeight: 'bold', color: '#1E4FA8', marginTop: 4, marginBottom: 10 }}>{r.in}</Text>
+        <Box style={{ background: '#FFFFFF', border: '1px dashed #D6DCE5', borderRadius: 4, paddingTop: 10, paddingBottom: 10, paddingLeft: 12, paddingRight: 12, minHeight: 84 }}>
+          <Text style={{ fontSize: 16, color: '#4A5568', lineHeight: 1.55 }}>「{r.out}」</Text>
+        </Box>
+        <Text style={{ fontSize: 16, color: r.color, marginTop: 10, lineHeight: 1.5, fontWeight: 'bold' }}>{r.bad}</Text>
+      </Box>
+    ))}
+  </Box>
+
+  {/* 最终方案 */}
+  <Box style={{ position: 'absolute', top: 452, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 16 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 10 }}>最终方案：把任务拆成两半，它只做擅长的那一半</Text>
+
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 10 }}>
+      <Box style={{ background: '#E8EFF8', borderRadius: 4, paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14 }}>
+        <Text style={{ fontSize: 18, color: '#0E3F8C' }}>模型</Text>
+      </Box>
+      <Text style={{ fontSize: 20, color: '#1A2230' }}>
+        「书架、衣架」　<span style={{ color: '#8B97A8' }}>← 只认物体，不造句</span>
+      </Text>
+    </Box>
+
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+      <Box style={{ background: '#E8EFF8', borderRadius: 4, paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14 }}>
+        <Text style={{ fontSize: 18, color: '#0E3F8C' }}>规则</Text>
+      </Box>
+      <Text style={{ fontSize: 20, color: '#1A2230' }}>
+        「身后书架和衣架有点抢眼，往左挪一点」　<span style={{ color: '#8B97A8' }}>← 填模板</span>
+      </Text>
+    </Box>
+  </Box>
+
+  {/* 效果 */}
+  <Box style={{ position: 'absolute', bottom: 44, left: 96, width: 1088, flexDirection: 'row', gap: 16 }}>
+    {[
+      { v: '3 → 13', l: '不同文案数量' },
+      { v: '52%', l: '含模型给的物体（10/19 张）' },
+      { v: '1.64s', l: '单帧耗时，与之前持平' }
+    ].map((k, i) => (
+      <Box key={i} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, background: '#F7F9FC', borderRadius: 4, paddingTop: 10, paddingBottom: 10, paddingLeft: 14, paddingRight: 14 }}>
+        <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#0E3F8C' }}>{k.v}</Text>
+        <Text style={{ fontSize: 17, color: '#4A5568' }}>{k.l}</Text>
+      </Box>
+    ))}
+  </Box>
+
+</Slide>

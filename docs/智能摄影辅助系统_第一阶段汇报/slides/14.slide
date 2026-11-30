@@ -1,0 +1,66 @@
+const cats = [
+  { t: '拍摄后 · 参数化修图', n: '2 篇', ex: 'Exposure (TOG18)、PhotoArtAgent (CVPR26)', lv: 2, lvText: '已相当饱和' },
+  { t: '拍摄后 · 构图裁剪', n: '2 篇', ex: 'Cropper (CVPR25)、早期裁剪工作', lv: 3, lvText: '极饱和·十年老题' },
+  { t: '美学评价', n: '3 篇', ex: 'Venus (CVPR26)、QAlign (ICML24)、ROC4MLLM (AAAI26)', lv: 3, lvText: '饱和' },
+  { t: '拍摄中 · 构图与视角', n: '4 篇', ex: 'SPAS (CVPR25)、PPC (NeurIPS25)、PhotoGuider', lv: 1, lvText: '刚起步' },
+  { t: '指导效果验证', n: '1 篇', ex: 'MemCoach (CVPR26)', lv: 0, lvText: '几乎空白' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>研究方向 · 文献地图</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>14</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 100, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>12 篇文献，五类任务</Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 6 }}>
+      按「在拍摄的哪个阶段、做什么事」分类，右侧是这一类的拥挤程度
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 188, left: 96, width: 1088 }}>
+    {cats.map((c, i) => (
+      <Box key={i} style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingTop: 15,
+        paddingBottom: 15,
+        borderBottom: i < cats.length - 1 ? '1px solid #E5E7EB' : 'none',
+      }}>
+        <Box style={{ width: 258 }}>
+          <Text style={{ fontSize: 20, fontWeight: 'bold', color: i >= 3 ? '#0E3F8C' : '#1A2230' }}>{c.t}</Text>
+          <Text style={{ fontSize: 16, color: '#8B97A8', marginTop: 3 }}>{c.n}</Text>
+        </Box>
+        <Box style={{ flex: 1 }}>
+          <Text style={{ fontSize: 17, color: '#4A5568' }}>{c.ex}</Text>
+        </Box>
+        <Box style={{ width: 190, flexDirection: 'row', alignItems: 'center', gap: 8, justifyContent: 'flex-end' }}>
+          <Box style={{ flexDirection: 'row', gap: 3 }}>
+            {[0, 1, 2].map(k => (
+              <Box key={k} style={{
+                width: 22, height: 8, borderRadius: 2,
+                background: k < c.lv ? (c.lv === 3 ? '#D9534F' : c.lv === 2 ? '#FFC107' : '#1E4FA8') : '#E5E7EB'
+              }} />
+            ))}
+          </Box>
+          <Text style={{ fontSize: 16, color: c.lv <= 1 ? '#0E3F8C' : '#8B97A8', fontWeight: c.lv <= 1 ? 'bold' : 'normal' }}>
+            {c.lvText}
+          </Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 40, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 14 }}>
+    <Text style={{ fontSize: 20, color: '#1A2230', lineHeight: 1.6 }}>
+      数量分布本身就是信号：
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>做「后期」的是做「前期」的两倍</span>
+      ，而「验证指导有没有用」只有 1 篇。
+    </Text>
+  </Box>
+
+</Slide>

@@ -1,0 +1,61 @@
+const vals = [
+  {
+    t: '方法价值',
+    d: '一套可复用的评估方法：用 N 张好样本反推目标与容差带；用消融实验验证模块贡献；把样本集变成回归测试。换任何「模型 + 规则」的系统都能套用。',
+    k: '13 组实验',
+    sub: '每一步都有数据留痕'
+  },
+  {
+    t: '工程价值',
+    d: '证明了在 4 GB 显存、1.85 秒延迟的约束下，可以搭出一个稳定可用的人像指导系统，并能在手机浏览器上现场演示。',
+    k: '4.03 GB',
+    sub: '消费级显卡，不需要服务器'
+  },
+  {
+    t: '认知价值',
+    d: '测出了这条路的天花板在哪：手机 ISP 已在上游完成自动曝光，下游二次校正的可用空间被压缩。该结论来自实测，不是推测。',
+    k: '19 张零差异',
+    sub: '不是没做出来，是测出了边界'
+  }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>价值</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>12</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 104, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>这个项目真正的价值在哪</Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 6 }}>
+      不谈「能卖多少钱」，谈「留下了什么」
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 194, left: 96, width: 1088, flexDirection: 'row', gap: 18 }}>
+    {vals.map((v, i) => (
+      <Box key={i} style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 22, paddingBottom: 22, paddingLeft: 22, paddingRight: 22, height: 380, justifyContent: 'space-between', flexDirection: 'column' }}>
+        <Box>
+          <Text style={{ fontSize: 15, color: '#8B97A8', letterSpacing: 2 }}>{'0' + (i + 1)}</Text>
+          <Text style={{ fontSize: 26, fontWeight: 'bold', color: '#0E3F8C', marginTop: 6, marginBottom: 12 }}>{v.t}</Text>
+          <Text style={{ fontSize: 19, color: '#4A5568', lineHeight: 1.7 }}>{v.d}</Text>
+        </Box>
+        <Box style={{ borderTop: '1px solid #D6DCE5', paddingTop: 12 }}>
+          <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#1E4FA8' }}>{v.k}</Text>
+          <Text style={{ fontSize: 16, color: '#8B97A8', marginTop: 4 }}>{v.sub}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 44, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 14 }}>
+    <Text style={{ fontSize: 20, color: '#1A2230', lineHeight: 1.6 }}>
+      没有一样是「做出了别人做不到的功能」——
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>是「把一个方向探到了底，并记下了边界在哪」</span>。
+    </Text>
+  </Box>
+
+</Slide>

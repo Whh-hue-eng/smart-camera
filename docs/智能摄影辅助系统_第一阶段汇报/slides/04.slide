@@ -1,0 +1,72 @@
+const layers = [
+  { t: '前端', tech: '浏览器', duty: '采集画面、把系数作用到原始帧、显示建议', kpi: '单帧约 129 KB', color: '#1E4FA8' },
+  { t: '通道', tech: 'WebSocket', duty: '单帧串行、超时保护、断线重连', kpi: '协议 3 个字段', color: '#3D7BD9' },
+  { t: 'AI 模块', tech: 'MediaPipe + OpenCV + Qwen3-VL-2B', duty: '看懂画面、算出调整量、写一句话', kpi: '有效帧 1.4 秒', color: '#0E3F8C' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>智能摄影辅助系统 · 第一阶段汇报</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>04</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 112, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#0E3F8C' }}>系统架构：三层链路，一条极简协议</Text>
+    <Text style={{ fontSize: 19, color: '#4A5568', marginTop: 10 }}>
+      每一层只做一件事，层与层之间只靠三个字段通信
+    </Text>
+  </Box>
+
+  {/* 三层 */}
+  <Box style={{ position: 'absolute', top: 232, left: 96, width: 1088, flexDirection: 'row', alignItems: 'stretch', gap: 0 }}>
+    {layers.map((L, i) => (
+      <Box key={i} style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
+        <Box style={{
+          flex: 1,
+          height: 268,
+          background: i === 2 ? '#E8EFF8' : '#F7F9FC',
+          border: '1px solid #E5E7EB',
+          borderRadius: 6,
+          paddingTop: 22, paddingBottom: 22, paddingLeft: 22, paddingRight: 22,
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+        }}>
+          <Box>
+            <Text style={{ fontSize: 15, color: '#8B97A8', letterSpacing: 2 }}>{'0' + (i + 1)}</Text>
+            <Text style={{ fontSize: 28, fontWeight: 'bold', color: '#0E3F8C', marginTop: 6 }}>{L.t}</Text>
+            <Text style={{ fontSize: 16, color: '#1E4FA8', marginTop: 4 }}>{L.tech}</Text>
+          </Box>
+          <Text style={{ fontSize: 18, color: '#4A5568', lineHeight: 1.6 }}>{L.duty}</Text>
+          <Box style={{ borderTop: '1px solid #D6DCE5', paddingTop: 12 }}>
+            <Text style={{ fontSize: 18, fontWeight: 'bold', color: '#1A2230' }}>{L.kpi}</Text>
+          </Box>
+        </Box>
+        {i < 2 && (
+          <Box style={{ width: 34, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 26, color: '#1E4FA8', fontWeight: 'bold' }}>›</Text>
+          </Box>
+        )}
+      </Box>
+    ))}
+  </Box>
+
+  {/* 协议示例 */}
+  <Box style={{ position: 'absolute', top: 534, left: 96, width: 1088, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 18, paddingBottom: 18, paddingLeft: 24, paddingRight: 24 }}>
+    <Text style={{ fontSize: 15, color: '#8B97A8', letterSpacing: 1, marginBottom: 10 }}>对外协议（只有三个字段）</Text>
+    <Text style={{ fontSize: 18, color: '#1A2230', lineHeight: 1.7, fontFamily: 'Consolas' }}>
+      {'{ "brightness": 1.0, "saturation": 1.25, "note": "已适当增加色彩" }'}
+    </Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 10 }}>
+      这意味着<span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>前端不需要理解 AI 是怎么想的</span>，任何设备都能接入。
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 46, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>前端 · 通道 · AI 模块</Text>
+    <Text style={{ fontSize: 15, color: '#8B97A8' }}>04</Text>
+  </Box>
+
+</Slide>

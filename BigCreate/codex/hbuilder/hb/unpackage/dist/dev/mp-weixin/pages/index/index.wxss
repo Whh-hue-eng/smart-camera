@@ -1,0 +1,38 @@
+.page.data-v-1cf27b2a { position: relative; width: 100%; height: 100vh; overflow: hidden; background: #000; color: #fff;
+}
+.camera.data-v-1cf27b2a { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #222;
+}
+.shade.data-v-1cf27b2a { position: absolute; inset: 0; background: linear-gradient(rgba(0,0,0,.4), transparent 25%, transparent 70%, rgba(0,0,0,.75)); pointer-events: none;
+}
+.topbar.data-v-1cf27b2a { position: absolute; top: 70rpx; left: 36rpx; right: 36rpx; display: flex; justify-content: space-between; font-size: 30rpx;
+}
+.fps.data-v-1cf27b2a { color: #b7c7d9; font-size: 24rpx;
+}
+.center-message.data-v-1cf27b2a { position: absolute; top: 50%; left: 50%; width: 78%; transform: translate(-50%, -50%); padding: 28rpx; border-radius: 16rpx; background: rgba(20,20,20,.9); text-align: center; font-size: 28rpx;
+}
+.bottom-panel.data-v-1cf27b2a { position: absolute; left: 28rpx; right: 28rpx; bottom: 50rpx; padding: 22rpx; border-radius: 18rpx; background: rgba(0,0,0,.62);
+}
+.controls.data-v-1cf27b2a { display: flex; gap: 14rpx; align-items: center; margin-bottom: 14rpx;
+}
+.small-action.data-v-1cf27b2a, .select.data-v-1cf27b2a { padding: 8rpx 18rpx; border-radius: 10rpx; background: #fff; color: #111; font-size: 24rpx;
+}
+.select.data-v-1cf27b2a { min-width: 120rpx; text-align: center;
+}
+.status-row.data-v-1cf27b2a { display: flex; align-items: center; gap: 12rpx; font-size: 26rpx;
+}
+.socket.data-v-1cf27b2a { margin-left: auto; color: #aab5c0; font-size: 22rpx;
+}
+.dot.data-v-1cf27b2a { width: 16rpx; height: 16rpx; border-radius: 50%; background: #e54b4d;
+}.dot.online.data-v-1cf27b2a { background: #36d399;
+}
+.capture-actions.data-v-1cf27b2a { display: flex; justify-content: center; align-items: center; gap: 110rpx; margin-top: 28rpx;
+}.capture-item.data-v-1cf27b2a { display: flex; flex-direction: column; align-items: center; gap: 12rpx; color: #fff; font-size: 24rpx;
+}
+.photo-button.data-v-1cf27b2a, .video-button.data-v-1cf27b2a { display: flex; align-items: center; justify-content: center; width: 112rpx; height: 112rpx; border-radius: 50%;
+}.photo-button.data-v-1cf27b2a { background: #fff;
+}.photo-dot.data-v-1cf27b2a { width: 100%; height: 100%; border-radius: 50%; background: #fff;
+}.video-button.data-v-1cf27b2a { border: 5rpx solid #fff; background: #e5484d;
+}.video-mark.data-v-1cf27b2a { width: 100%; height: 100%; border-radius: 50%; background: #e5484d;
+}.video-button.recording.data-v-1cf27b2a { background: #fff; border-color: #e5484d;
+}.video-button.recording .video-mark.data-v-1cf27b2a { width: 34rpx; height: 34rpx; border-radius: 7rpx; background: #e5484d;
+}

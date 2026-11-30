@@ -1,0 +1,61 @@
+const limits = [
+  { t: '只支持正脸', d: '侧脸会被门控拦下，返回「请正对镜头」' },
+  { t: '分不清「拍砸」与「故意暗」', d: '刻意的暗调人像会被判「光线不足」（已部分解决）' },
+  { t: '单帧串行', d: '一个模型实例一把锁，多人同时用会拿到别人的结果' },
+  { t: '样本量有限', d: '23 张好照片 + 27 张风格照，统计意义不足' },
+  { t: '没有用户研究', d: '没人实际用过，说服力打折' },
+  { t: '没有 baseline 对比', d: '说不出「比已有方法好在哪」' },
+  { t: '霓虹滤镜做不了', d: '需要按色相分区的色调分离，现有管线只有亮度与饱和' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>局限</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>13</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 104, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>七条已知问题，全部写进报告</Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 6 }}>
+      主动说出来，比被问出来强
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 190, left: 96, width: 700 }}>
+    {limits.map((L, i) => (
+      <Box key={i} style={{
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        gap: 14,
+        paddingTop: 12,
+        paddingBottom: 12,
+        borderBottom: i < limits.length - 1 ? '1px solid #E5E7EB' : 'none',
+      }}>
+        <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#D9534F', width: 26, marginTop: 3 }}>{'0' + (i + 1)}</Text>
+        <Box style={{ flex: 1 }}>
+          <Text style={{ fontSize: 20, fontWeight: 'bold', color: '#1A2230' }}>{L.t}</Text>
+          <Text style={{ fontSize: 16, color: '#4A5568', marginTop: 3 }}>{L.d}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 190, left: 832, width: 352 }}>
+    <Box style={{ background: '#FDF0EF', border: '1px solid #F0C4C1', borderRadius: 6, paddingTop: 20, paddingBottom: 20, paddingLeft: 20, paddingRight: 20 }}>
+      <Text style={{ fontSize: 17, color: '#D9534F', letterSpacing: 1, marginBottom: 10 }}>最需要说清的一条</Text>
+      <Text style={{ fontSize: 19, color: '#1A2230', lineHeight: 1.65 }}>
+        手机摄像头的自动曝光，
+        <span style={{ fontWeight: 'bold' }}>会在 100 毫秒内</span>
+        把画面临时变化补回去。
+      </Text>
+      <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 10, lineHeight: 1.6 }}>
+        所以「调了多少」这件事，用户很难感知——
+        <span style={{ fontWeight: 'bold', color: '#D9534F' }}>这正是下一个方向要绕开的地方</span>。
+      </Text>
+    </Box>
+  </Box>
+
+</Slide>

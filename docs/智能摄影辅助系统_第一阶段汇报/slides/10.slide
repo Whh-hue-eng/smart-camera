@@ -1,0 +1,76 @@
+const rows = [
+  [
+    { text: '环节', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } },
+    { text: '谁决定', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } },
+    { text: '依据', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } }
+  ],
+  ['要不要分析这一帧', { text: '规则', textStyle: { bold: true, color: '#1E4FA8' } }, '门控 6 条，30 毫秒返回'],
+  [
+    { text: '黑白判定', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '规则', textStyle: { bold: true, color: '#1E4FA8' }, cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '全图饱和度 < 0.03', cellStyle: { background: { color: '#F7F9FC' } } }
+  ],
+  ['日系高调判定', { text: '规则', textStyle: { bold: true, color: '#1E4FA8' } }, '亮度 > 151.2 且饱和 < 0.25'],
+  [
+    { text: '背景有什么物体', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: 'Qwen', textStyle: { bold: true, color: '#0E3F8C' }, cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '语义，规则做不到', cellStyle: { background: { color: '#F7F9FC' } } }
+  ],
+  ['是不是刻意的暗调', { text: 'Qwen', textStyle: { bold: true, color: '#0E3F8C' } }, '数值上分不清失误与创作'],
+  [
+    { text: '参数算多少', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '规则', textStyle: { bold: true, color: '#1E4FA8' }, cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '目标 ÷ 实测，再夹紧', cellStyle: { background: { color: '#F7F9FC' } } }
+  ],
+  ['说哪句话', { text: '规则组句', textStyle: { bold: true, color: '#1E4FA8' } }, '素材来自 Qwen，句式来自模板']
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>四次转向之后 · 现在的分工</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>10</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 104, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>现在的职责划分</Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 8 }}>
+      四次转向之后，每个环节都有了明确的归属——能用规则判的不问模型，只有规则判不了的才交给它。
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 196, left: 96, width: 1088, height: 348 }}>
+    <Table
+      style={{ width: '100%', height: '100%' }}
+      defaultTextStyle={{ fontSize: 17, textAlign: 'left', color: '#1A2230' }}
+      defaultCellStyle={{
+        border: {
+          left: { width: 1, color: '#E5E7EB' },
+          right: { width: 1, color: '#E5E7EB' },
+          top: { width: 1, color: '#E5E7EB' },
+          bottom: { width: 1, color: '#E5E7EB' }
+        }
+      }}
+      cells={rows}
+    />
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 44, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 14 }}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+      <Text style={{ fontSize: 24, fontWeight: 'bold', color: '#0E3F8C' }}>
+        规则保证「调得对」，Qwen 保证「说得具体」
+      </Text>
+      <Box style={{ flexDirection: 'row', gap: 10 }}>
+        <Box style={{ background: '#E8EFF8', borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingLeft: 12, paddingRight: 12 }}>
+          <Text style={{ fontSize: 17, color: '#0E3F8C' }}>规则 7 项</Text>
+        </Box>
+        <Box style={{ background: '#0E3F8C', borderRadius: 4, paddingTop: 6, paddingBottom: 6, paddingLeft: 12, paddingRight: 12 }}>
+          <Text style={{ fontSize: 17, color: '#FFFFFF' }}>Qwen 2 项</Text>
+        </Box>
+      </Box>
+    </Box>
+  </Box>
+
+</Slide>

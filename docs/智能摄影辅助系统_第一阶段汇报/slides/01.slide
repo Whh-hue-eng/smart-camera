@@ -1,0 +1,54 @@
+const s = {};
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  {/* 顶部深蓝细条 */}
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 10, background: '#0E3F8C' }} />
+
+  {/* 右侧浅灰装饰块 */}
+  <Box style={{ position: 'absolute', top: 10, right: 0, width: 300, height: 630, background: '#F7F9FC' }} />
+
+  {/* 右侧装饰：三个渐隐小方块，暗示「四次转向」 */}
+  <Box style={{ position: 'absolute', top: 140, right: 118, width: 64, height: 64, background: '#E8EFF8', borderRadius: 4 }} />
+  <Box style={{ position: 'absolute', top: 232, right: 118, width: 64, height: 64, background: '#D6E2F5', borderRadius: 4 }} />
+  <Box style={{ position: 'absolute', top: 324, right: 118, width: 64, height: 64, background: '#B9CDEC', borderRadius: 4 }} />
+  <Box style={{ position: 'absolute', top: 416, right: 118, width: 64, height: 64, background: '#1E4FA8', borderRadius: 4 }} />
+
+  <Box style={{ position: 'absolute', top: 148, left: 96, width: 800 }}>
+    <Text style={{ fontSize: 20, color: '#8B97A8', letterSpacing: 4, marginBottom: 26 }}>
+      大学生创新训练计划 · 第一阶段成果汇报
+    </Text>
+
+    <Text style={{ fontSize: 68, fontWeight: 'bold', color: '#0E3F8C', lineHeight: 1.15, letterSpacing: 1 }}>
+      智能摄影辅助系统
+    </Text>
+
+    <Text style={{ fontSize: 26, color: '#8B97A8', marginTop: 16, letterSpacing: 0.5 }}>
+      Smart Photography Assistant · Phase I Report
+    </Text>
+
+    <Box style={{ width: 96, height: 4, background: '#1E4FA8', marginTop: 34, marginBottom: 30 }} />
+
+    <Text style={{ fontSize: 24, color: '#4A5568', lineHeight: 1.7 }}>
+      从「让模型算参数」到「让规则算参数」
+      <br />
+      四次转向与十三组实验的完整记录
+    </Text>
+  </Box>
+
+  {/* 底部信息条 */}
+  <Box style={{ position: 'absolute', bottom: 62, left: 96, width: 800, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+    <Box>
+      <Text style={{ fontSize: 17, color: '#4A5568' }}>
+        汇报人：＿＿＿＿　　指导教师：＿＿＿＿
+      </Text>
+      <Text style={{ fontSize: 15, color: '#8B97A8', marginTop: 8 }}>
+        计算机科学与技术学院
+      </Text>
+    </Box>
+    <Text style={{ fontSize: 17, color: '#0E3F8C', fontWeight: 'bold' }}>
+      2026 年 11 月
+    </Text>
+  </Box>
+
+</Slide>

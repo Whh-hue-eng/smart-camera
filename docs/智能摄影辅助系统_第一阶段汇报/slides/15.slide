@@ -1,0 +1,68 @@
+const gaps = [
+  {
+    n: '断层一',
+    t: '拍摄后 8 篇 vs 拍摄中 4 篇',
+    d: '后期可以离线、可以慢、可以用大模型；前期必须实时，算力和延迟都是硬约束。',
+    c: '这不是水平差距，是约束差距'
+  },
+  {
+    n: '断层二',
+    t: '单维度 vs 多维度',
+    d: 'SPAS 只管相机朝向 2 个自由度，PPC 只管视角，PhotoGuider 只管构图取景——没有一篇同时管多个维度，更没人处理「建议互相冲突」。',
+    c: '多目标冲突是空白'
+  },
+  {
+    n: '断层三',
+    t: '评图 vs 评建议',
+    d: 'Venus、QAlign、ROC4MLLM 都在评「图好不好看」；评「这条建议对不对、用户有没有采纳」的，只有 MemCoach 一篇。',
+    c: '这是 HCI 与评测方法学问题'
+  }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>研究方向 · 三个断层</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>15</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 100, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>把五类摊开看，有三条分界线</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 168, left: 96, width: 1088, flexDirection: 'column', gap: 14 }}>
+    {gaps.map((g, i) => (
+      <Box key={i} style={{
+        flexDirection: 'row',
+        background: '#F7F9FC',
+        border: '1px solid #E5E7EB',
+        borderRadius: 6,
+        paddingTop: 18, paddingBottom: 18, paddingLeft: 20, paddingRight: 20,
+        alignItems: 'center',
+      }}>
+        <Box style={{ width: 106 }}>
+          <Text style={{ fontSize: 15, color: '#FFFFFF', background: '#1E4FA8', paddingLeft: 8, paddingRight: 8, paddingTop: 3, paddingBottom: 3, borderRadius: 3 }}>
+            {g.n}
+          </Text>
+        </Box>
+        <Box style={{ flex: 1 }}>
+          <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#0E3F8C', marginBottom: 6 }}>{g.t}</Text>
+          <Text style={{ fontSize: 17, color: '#4A5568', lineHeight: 1.6 }}>{g.d}</Text>
+        </Box>
+        <Box style={{ width: 214, alignItems: 'flex-end' }}>
+          <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#D9534F', textAlign: 'right', lineHeight: 1.4 }}>{g.c}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 44, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 14 }}>
+    <Text style={{ fontSize: 20, color: '#1A2230', lineHeight: 1.6 }}>
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>需要说明</span>
+      ：我的检索还不完整，这些都只是「我没找到」，不排除已有工作。核实的办法在报告第八节。
+    </Text>
+  </Box>
+
+</Slide>

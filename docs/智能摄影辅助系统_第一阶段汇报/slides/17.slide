@@ -1,0 +1,45 @@
+const nums = [
+  { v: '1.85', u: 's', l: '端到端响应' },
+  { v: '4.03', u: 'GB', l: '显存占用' },
+  { v: '19', u: '张', l: '消融实验零差异' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#0E3F8C', padding: 0, position: 'relative' }}>
+
+  {/* 装饰 */}
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 10, background: '#1E4FA8' }} />
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 64, height: 4, background: '#3D7BD9' }} />
+
+  <Box style={{ position: 'absolute', top: 132, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 64, fontWeight: 'bold', color: '#FFFFFF', letterSpacing: 2 }}>谢谢</Text>
+    <Text style={{ fontSize: 24, color: '#B9CDEC', marginTop: 14, letterSpacing: 0.5 }}>
+      Thank you · 请老师批评指正
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 330, left: 96, width: 1088, flexDirection: 'row', gap: 24 }}>
+    {nums.map((n, i) => (
+      <Box key={i} style={{ flex: 1, borderTop: '1px solid #3D7BD9', paddingTop: 16 }}>
+        <Box style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+          <Text style={{ fontSize: 48, fontWeight: 'bold', color: '#FFFFFF', lineHeight: 1 }}>{n.v}</Text>
+          <Text style={{ fontSize: 20, color: '#B9CDEC', marginBottom: 6 }}>{n.u}</Text>
+        </Box>
+        <Text style={{ fontSize: 18, color: '#B9CDEC', marginTop: 8 }}>{n.l}</Text>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 76, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 20, color: '#B9CDEC', lineHeight: 1.6 }}>
+      这个项目真正留下的，不是一个能卖的产品，
+      <br />
+      而是一条被探到底的路，和一组能复用的方法。
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 40, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between' }}>
+    <Text style={{ fontSize: 15, color: '#7E9CC8' }}>智能摄影辅助系统 · 第一阶段成果汇报</Text>
+    <Text style={{ fontSize: 15, color: '#7E9CC8' }}>2026 年 11 月</Text>
+  </Box>
+
+</Slide>

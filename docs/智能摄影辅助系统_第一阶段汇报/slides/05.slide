@@ -1,0 +1,104 @@
+const done = [
+  { t: 'AI 模块', d: '门控 / 测量 / 观察 / 控制律' },
+  { t: 'WebSocket 通道', d: '单帧串行 / 超时保护 / 断线重连' },
+  { t: '网页前端', d: '实时画面 / 参数渲染 / 自测面板' },
+  { t: '手机端演示', d: 'HTTPS + 自签证书，真机验证通过' },
+  { t: '风格滤镜', d: '四档常规 + 黑白 / 日系两档' }
+];
+
+const perf = [
+  [
+    { text: '环节', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } },
+    { text: '耗时', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } },
+    { text: '占比', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } }
+  ],
+  ['端到端', '1.77 ~ 1.90 秒', '100%'],
+  [
+    { text: '服务端处理', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '1.40 ~ 1.52 秒', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '80%', cellStyle: { background: { color: '#F7F9FC' } } }
+  ],
+  ['　其中模型推理', '1.35 ~ 1.43 秒', '76%'],
+  [
+    { text: '前端编码 + 传输', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '约 0.35 秒', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '20%', cellStyle: { background: { color: '#F7F9FC' } } }
+  ]
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>智能摄影辅助系统 · 第一阶段汇报</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>05</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 108, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#0E3F8C' }}>做出来了什么</Text>
+    <Text style={{ fontSize: 19, color: '#4A5568', marginTop: 8 }}>
+      不是设想，是能现场打开、能跑通、有数据的一套东西
+    </Text>
+  </Box>
+
+  {/* 左：交付清单 */}
+  <Box style={{ position: 'absolute', top: 206, left: 96, width: 512 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 12 }}>已交付</Text>
+    {done.map((it, i) => (
+      <Box key={i} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingTop: 11, paddingBottom: 11, borderBottom: '1px solid #E5E7EB' }}>
+        <Box style={{ width: 22, height: 22, borderRadius: 11, background: '#1E4FA8', alignItems: 'center', justifyContent: 'center', marginTop: 3 }}>
+          <Text style={{ fontSize: 14, color: '#FFFFFF', fontWeight: 'bold' }}>✓</Text>
+        </Box>
+        <Box style={{ flex: 1 }}>
+          <Text style={{ fontSize: 21, fontWeight: 'bold', color: '#1A2230' }}>{it.t}</Text>
+          <Text style={{ fontSize: 17, color: '#4A5568', marginTop: 3 }}>{it.d}</Text>
+        </Box>
+      </Box>
+    ))}
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 12 }}>
+      <Box style={{ width: 22, height: 22, borderRadius: 11, background: '#D6DCE5', alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ fontSize: 14, color: '#FFFFFF', fontWeight: 'bold' }}>—</Text>
+      </Box>
+      <Text style={{ fontSize: 19, color: '#8B97A8' }}>微信小程序：未开始</Text>
+    </Box>
+  </Box>
+
+  {/* 右：性能表 */}
+  <Box style={{ position: 'absolute', top: 206, left: 656, width: 528 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 12 }}>性能实测（RTX 5060 Laptop 8 GB）</Text>
+    <Box style={{ width: 528, height: 250 }}>
+      <Table
+        style={{ width: '100%', height: '100%' }}
+        defaultTextStyle={{ fontSize: 17, textAlign: 'center', color: '#1A2230' }}
+        defaultCellStyle={{
+          border: {
+            left: { width: 1, color: '#E5E7EB' },
+            right: { width: 1, color: '#E5E7EB' },
+            top: { width: 1, color: '#E5E7EB' },
+            bottom: { width: 1, color: '#E5E7EB' }
+          }
+        }}
+        cells={perf}
+      />
+    </Box>
+    <Box style={{ marginTop: 16, background: '#E8EFF8', borderRadius: 4, paddingTop: 12, paddingBottom: 12, paddingLeft: 16, paddingRight: 16 }}>
+      <Text style={{ fontSize: 17, color: '#0E3F8C', lineHeight: 1.55 }}>
+        <span style={{ fontWeight: 'bold' }}>瓶颈明确在模型推理</span>，前端不是瓶颈。这也是后来提速思路的出发点。
+      </Text>
+    </Box>
+  </Box>
+
+  {/* 底部：可演示形态 */}
+  <Box style={{ position: 'absolute', top: 566, left: 96, width: 1088, borderTop: '1px solid #D6DCE5', paddingTop: 18 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 8 }}>当前可演示形态</Text>
+    <Text style={{ fontSize: 21, color: '#1A2230', lineHeight: 1.6 }}>
+      手机浏览器打开一个地址，点「实时摄像头」，即可看到
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>画面随光线实时变化</span>
+      ，并给出
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>带具体物体的建议</span>
+      。
+    </Text>
+  </Box>
+
+</Slide>

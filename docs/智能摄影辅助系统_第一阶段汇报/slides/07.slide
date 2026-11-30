@@ -1,0 +1,95 @@
+const rows = [
+  [
+    { text: '参数', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } },
+    { text: '原经验值', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } },
+    { text: '实测标定', textStyle: { bold: true, color: '#FFFFFF' }, cellStyle: { background: { color: '#0E3F8C' } } }
+  ],
+  ['人脸亮度目标', '130', { text: '120.9', textStyle: { bold: true, color: '#0E3F8C' } }],
+  [
+    { text: '亮度容差带', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '112 ~ 150', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '90.6 ~ 151.2', textStyle: { bold: true, color: '#0E3F8C' }, cellStyle: { background: { color: '#F7F9FC' } } }
+  ],
+  ['饱和度目标', '0.30', { text: '0.395', textStyle: { bold: true, color: '#0E3F8C' } }],
+  [
+    { text: '饱和度容差带', cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '0.22 ~ 0.38', textStyle: { color: '#D9534F' }, cellStyle: { background: { color: '#F7F9FC' } } },
+    { text: '0.291 ~ 0.507', textStyle: { bold: true, color: '#D9534F' }, cellStyle: { background: { color: '#F7F9FC' } } }
+  ]
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>转折二 · 标定</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>07</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 106, left: 96, width: 1088 }}>
+    <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <Box style={{ background: '#D9534F', borderRadius: 3, paddingLeft: 10, paddingRight: 10, paddingTop: 3, paddingBottom: 3 }}>
+        <Text style={{ fontSize: 15, color: '#FFFFFF', fontWeight: 'bold' }}>第二次转向</Text>
+      </Box>
+      <Text style={{ fontSize: 34, fontWeight: 'bold', color: '#0E3F8C' }}>目标值不能拍脑袋定</Text>
+    </Box>
+    <Text style={{ fontSize: 19, color: '#4A5568', marginTop: 10 }}>
+      「多亮算好看」这件事，不该凭感觉。「好看」是有分布的——收集 23 张人工挑选的好照片，统计它们的人脸区域，取中位数当目标、P5–P95 当容差带。
+    </Text>
+  </Box>
+
+  {/* 表格 */}
+  <Box style={{ position: 'absolute', top: 240, left: 96, width: 640, height: 268 }}>
+    <Table
+      style={{ width: '100%', height: '100%' }}
+      defaultTextStyle={{ fontSize: 17, textAlign: 'center', color: '#1A2230' }}
+      defaultCellStyle={{
+        border: {
+          left: { width: 1, color: '#E5E7EB' },
+          right: { width: 1, color: '#E5E7EB' },
+          top: { width: 1, color: '#E5E7EB' },
+          bottom: { width: 1, color: '#E5E7EB' }
+        }
+      }}
+      cells={rows}
+    />
+  </Box>
+
+  {/* 右侧：关键发现 */}
+  <Box style={{ position: 'absolute', top: 240, left: 780, width: 404 }}>
+    <Box style={{ background: '#FDF0EF', border: '1px solid #F0C4C1', borderRadius: 6, paddingTop: 20, paddingBottom: 20, paddingLeft: 22, paddingRight: 22 }}>
+      <Text style={{ fontSize: 17, color: '#D9534F', letterSpacing: 1, marginBottom: 10 }}>标定暴露了一个严重问题</Text>
+      <Text style={{ fontSize: 19, color: '#1A2230', lineHeight: 1.65 }}>
+        原饱和度上限 <span style={{ fontWeight: 'bold' }}>0.38</span>，
+        会把 15 张好照片里的
+        <span style={{ fontWeight: 'bold', color: '#D9534F', fontSize: 24 }}> 10 张 </span>
+        判为「过饱和」并压低。
+      </Text>
+      <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 12, lineHeight: 1.6 }}>
+        也就是说——如果没有这次标定，系统会对三分之二的好照片动手。
+      </Text>
+    </Box>
+  </Box>
+
+  {/* 底部：结果 */}
+  <Box style={{ position: 'absolute', top: 540, left: 96, width: 1088, borderTop: '2px solid #1E4FA8', paddingTop: 18 }}>
+    <Box style={{ flexDirection: 'row', gap: 28, alignItems: 'flex-end' }}>
+      <Box style={{ flex: 1 }}>
+        <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 6 }}>标定之后</Text>
+        <Text style={{ fontSize: 22, color: '#1A2230', lineHeight: 1.55 }}>
+          19 张通过门控的好照片里，
+          <span style={{ fontWeight: 'bold', color: '#0E3F8C', fontSize: 26 }}>16 张返回 1.0 / 1.0</span>
+          （不调整）。
+        </Text>
+      </Box>
+      <Box style={{ width: 300 }}>
+        <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 6 }}>副产品</Text>
+        <Text style={{ fontSize: 19, color: '#4A5568', lineHeight: 1.55 }}>
+          这 23 张成为回归测试集
+        </Text>
+      </Box>
+    </Box>
+  </Box>
+
+</Slide>

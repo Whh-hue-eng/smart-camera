@@ -1,0 +1,69 @@
+const dirs = [
+  { n: 'A', t: '建议有效性评测', d: '把「这条建议对不对」变成可计算的问题：反事实渲染合成「照做后的画面」，再比美学分。', lv: '空白最大', cost: '需建数据集' },
+  { n: 'B', t: '多维度实时指导', d: '从 SPAS 的 2 个自由度扩到位置、距离、姿态、光线；核心难点是多目标冲突与反馈调度。', lv: '内容最多', cost: '周期长' },
+  { n: 'C', t: '双通道干扰（HCI）', d: '语言建议与参数调整同时给时，用户会不会互相干扰？现有系统就能做实验，20 个被试即可。', lv: '最容易起步', cost: '周期短' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>研究方向 · 三个可选方向</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>16</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 100, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>三个可以往下做的方向</Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 164, left: 96, width: 1088, flexDirection: 'row', gap: 18 }}>
+    {dirs.map((d, i) => (
+      <Box key={i} style={{
+        flex: 1,
+        background: i === 2 ? '#E8EFF8' : '#F7F9FC',
+        border: i === 2 ? '1px solid #B9CDEC' : '1px solid #E5E7EB',
+        borderRadius: 6,
+        paddingTop: 20, paddingBottom: 20, paddingLeft: 20, paddingRight: 20,
+        height: 300,
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+      }}>
+        <Box>
+          <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+            <Box style={{ width: 30, height: 30, borderRadius: 15, background: '#1E4FA8', alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#FFFFFF' }}>{d.n}</Text>
+            </Box>
+            <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#0E3F8C' }}>{d.t}</Text>
+          </Box>
+          <Text style={{ fontSize: 18, color: '#4A5568', lineHeight: 1.65 }}>{d.d}</Text>
+        </Box>
+        <Box style={{ borderTop: '1px solid #D6DCE5', paddingTop: 10, flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1E4FA8' }}>{d.lv}</Text>
+          <Text style={{ fontSize: 16, color: '#8B97A8' }}>{d.cost}</Text>
+        </Box>
+      </Box>
+    ))}
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 492, left: 96, width: 1088, background: '#F7F9FC', border: '1px dashed #B9CDEC', borderRadius: 6, paddingTop: 18, paddingBottom: 18, paddingLeft: 22, paddingRight: 22 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', letterSpacing: 1, marginBottom: 8 }}>还有一个不在上面的方向</Text>
+    <Text style={{ fontSize: 19, color: '#1A2230', lineHeight: 1.65 }}>
+      老师最初指的方向是
+      <span style={{ fontWeight: 'bold', color: '#0E3F8C' }}>「弱光求深度」</span>
+      ，属于 CV 底层的 3D 视觉。它和上面三个方向的关系是：
+      <span style={{ fontWeight: 'bold' }}>导师有积累、指标硬、天花板高，但入门慢、竞争激烈</span>
+      。
+    </Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 8, lineHeight: 1.6 }}>
+      我的判断：<span style={{ fontWeight: 'bold', color: '#D9534F' }}>它更适合作为博士阶段的主线</span>，而上面三个方向可以作为应用侧的延伸——它们之间并非二选一。
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 38, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 17, color: '#8B97A8', textAlign: 'center' }}>
+      具体取舍想听老师的意见——见报告第九节的四个问题
+    </Text>
+  </Box>
+
+</Slide>

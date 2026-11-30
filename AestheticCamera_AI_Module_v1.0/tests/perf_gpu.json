@@ -1,0 +1,167 @@
+{
+  "label": "",
+  "runs_per_image": 5,
+  "runtime": {
+    "enabled": true,
+    "loaded": true,
+    "device": "cuda",
+    "dtype": "bfloat16",
+    "attn": "sdpa",
+    "max_side": 384,
+    "max_new_tokens": 64,
+    "load_seconds": 3.53,
+    "load_error": null
+  },
+  "warmup_ms": 4735.8,
+  "load_seconds": 3.53,
+  "images": [
+    {
+      "file": "4c231c6e5b75e797ea55c8dc0959c8a8.jpg",
+      "detect": "人脸0 人体1",
+      "times_ms": [
+        1103.8,
+        1157.8,
+        1095.9,
+        1075.0,
+        1079.0
+      ],
+      "min_ms": 1075.0,
+      "median_ms": 1095.9,
+      "p95_ms": 1147.0,
+      "max_ms": 1157.8,
+      "result": {
+        "brightness": 1.0,
+        "saturation": 1.0,
+        "note": "构图协调，无需调整"
+      }
+    },
+    {
+      "file": "5454710a4147788212976cfd70691b0e.jpg",
+      "detect": "人脸0 人体1",
+      "times_ms": [
+        2135.3,
+        1126.5,
+        1043.2,
+        2344.5,
+        1196.4
+      ],
+      "min_ms": 1043.2,
+      "median_ms": 1196.4,
+      "p95_ms": 2302.7,
+      "max_ms": 2344.5,
+      "result": {
+        "brightness": 1.3,
+        "saturation": 1.0,
+        "note": "主体偏暗，适当提亮"
+      }
+    },
+    {
+      "file": "72ca153f1e9e7044cb1bd0eb6ed5f633.jpg",
+      "detect": "人脸0 人体1",
+      "times_ms": [
+        1072.3,
+        1041.9,
+        1091.2,
+        2403.5,
+        1669.1
+      ],
+      "min_ms": 1041.9,
+      "median_ms": 1091.2,
+      "p95_ms": 2256.7,
+      "max_ms": 2403.5,
+      "result": {
+        "brightness": 1.0,
+        "saturation": 1.0,
+        "note": "当前构图较为协调"
+      }
+    },
+    {
+      "file": "a0d4afb8b1045c89c693880b303202c0.jpg",
+      "detect": "人脸1 人体1",
+      "times_ms": [
+        1081.1,
+        1080.5,
+        1092.0,
+        1452.0,
+        1229.6
+      ],
+      "min_ms": 1080.5,
+      "median_ms": 1092.0,
+      "p95_ms": 1407.5,
+      "max_ms": 1452.0,
+      "result": {
+        "brightness": 1.0,
+        "saturation": 1.0,
+        "note": "当前构图较为协调"
+      }
+    },
+    {
+      "file": "c65d4f920b3f7d2f490d08b4eefa5c77.jpg",
+      "detect": "人脸1 人体1",
+      "times_ms": [
+        1610.3,
+        1534.0,
+        1478.4,
+        2132.0,
+        1417.2
+      ],
+      "min_ms": 1417.2,
+      "median_ms": 1534.0,
+      "p95_ms": 2027.7,
+      "max_ms": 2132.0,
+      "result": {
+        "brightness": 1.24,
+        "saturation": 1.0,
+        "note": "画面偏暗，适当提亮"
+      }
+    },
+    {
+      "file": "d41258992dcbb47767e3994222b0f1f1.jpg",
+      "detect": "人脸1 人体1",
+      "times_ms": [
+        1339.4,
+        1335.2,
+        1750.0,
+        1443.4,
+        1650.1
+      ],
+      "min_ms": 1335.2,
+      "median_ms": 1443.4,
+      "p95_ms": 1730.0,
+      "max_ms": 1750.0,
+      "result": {
+        "brightness": 1.0,
+        "saturation": 1.0,
+        "note": "当前构图较为协调"
+      }
+    },
+    {
+      "file": "eb308cf0b5e7ad8eadf0341d9513d444.jpg",
+      "detect": "人脸1 人体1",
+      "times_ms": [
+        1413.5,
+        1519.6,
+        1550.0,
+        1434.7,
+        1507.2
+      ],
+      "min_ms": 1413.5,
+      "median_ms": 1507.2,
+      "p95_ms": 1543.9,
+      "max_ms": 1550.0,
+      "result": {
+        "brightness": 1.0,
+        "saturation": 1.0,
+        "note": "构图协调，无需调整"
+      }
+    }
+  ],
+  "summary": {
+    "min_ms": 1041.9,
+    "median_ms": 1413.5,
+    "p95_ms": 2198.1,
+    "max_ms": 2403.5,
+    "count": 35
+  },
+  "vram_peak_gb": 4.16
+}

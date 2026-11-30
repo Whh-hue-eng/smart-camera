@@ -1,0 +1,57 @@
+const cards = [
+  { n: '01', t: '「看」与「算」的分工', d: '同类方案多让模型直接出参数，实测数值不稳定。本项目反过来：模型只做语义理解，数值交给确定性规则计算。', k: '同图必然同参数' },
+  { n: '02', t: '三级降级机制', d: '门控拦截 → 模型失败沿用上一次 → 超时保持当前参数。任何异常下画面都不崩，最多是不变。', k: '无效帧 35 毫秒' },
+  { n: '03', t: '用「好照片」反推阈值', d: '不主观设定「亮度应该 128」，而是统计 23 张公认好看的人像的实际分布，用分布反推目标与容差带。', k: '中位 123.5 ≈ 目标 120.9' },
+  { n: '04', t: '把好照片变成测试集', d: '这 23 张从此是量化标准：以后任何参数调整，跑一次批量分析，看有多少张从「不调」变成「要调」。', k: '超过 3 张即视为调坏' }
+];
+
+<Slide style={{ width: 1280, height: 720, background: '#FFFFFF', padding: 0, position: 'relative' }}>
+
+  <Box style={{ position: 'absolute', top: 0, left: 0, width: 1280, height: 6, background: '#0E3F8C' }} />
+  <Box style={{ position: 'absolute', top: 52, left: 96, width: 1088, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+    <Text style={{ fontSize: 14, color: '#8B97A8', letterSpacing: 1 }}>创新点</Text>
+    <Text style={{ fontSize: 14, color: '#8B97A8' }}>11</Text>
+  </Box>
+  <Box style={{ position: 'absolute', top: 78, left: 96, width: 1088, height: 1, background: '#D6DCE5' }} />
+
+  <Box style={{ position: 'absolute', top: 100, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 32, fontWeight: 'bold', color: '#0E3F8C' }}>四个可迁移的做法</Text>
+    <Text style={{ fontSize: 18, color: '#4A5568', marginTop: 6 }}>
+      不是「用了多大的模型」，而是「把每个工具放到了它真正擅长的位置」
+    </Text>
+  </Box>
+
+  <Box style={{ position: 'absolute', top: 186, left: 96, width: 1088, flexDirection: 'column', gap: 16 }}>
+    <Box style={{ flexDirection: 'row', gap: 16 }}>
+      {cards.slice(0, 2).map((c, i) => (
+        <Box key={i} style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 18, paddingBottom: 18, paddingLeft: 20, paddingRight: 20, height: 208 }}>
+          <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', background: '#1E4FA8', paddingLeft: 7, paddingRight: 7, paddingTop: 2, paddingBottom: 2, borderRadius: 3 }}>{c.n}</Text>
+            <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#0E3F8C' }}>{c.t}</Text>
+          </Box>
+          <Text style={{ fontSize: 17, color: '#4A5568', lineHeight: 1.6 }}>{c.d}</Text>
+          <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1E4FA8', marginTop: 10 }}>{c.k}</Text>
+        </Box>
+      ))}
+    </Box>
+    <Box style={{ flexDirection: 'row', gap: 16 }}>
+      {cards.slice(2, 4).map((c, i) => (
+        <Box key={i} style={{ flex: 1, background: '#F7F9FC', border: '1px solid #E5E7EB', borderRadius: 6, paddingTop: 18, paddingBottom: 18, paddingLeft: 20, paddingRight: 20, height: 208 }}>
+          <Box style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <Text style={{ fontSize: 15, fontWeight: 'bold', color: '#FFFFFF', background: '#1E4FA8', paddingLeft: 7, paddingRight: 7, paddingTop: 2, paddingBottom: 2, borderRadius: 3 }}>{c.n}</Text>
+            <Text style={{ fontSize: 22, fontWeight: 'bold', color: '#0E3F8C' }}>{c.t}</Text>
+          </Box>
+          <Text style={{ fontSize: 17, color: '#4A5568', lineHeight: 1.6 }}>{c.d}</Text>
+          <Text style={{ fontSize: 17, fontWeight: 'bold', color: '#1E4FA8', marginTop: 10 }}>{c.k}</Text>
+        </Box>
+      ))}
+    </Box>
+  </Box>
+
+  <Box style={{ position: 'absolute', bottom: 40, left: 96, width: 1088 }}>
+    <Text style={{ fontSize: 18, color: '#8B97A8', textAlign: 'center' }}>
+      这四条换任何「模型 + 规则」协同的系统都能用
+    </Text>
+  </Box>
+
+</Slide>
