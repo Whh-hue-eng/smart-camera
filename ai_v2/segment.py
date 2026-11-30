@@ -90,10 +90,13 @@ def segment_at_point(image_rgb: np.ndarray, x: float, y: float, positive: bool =
     # 输出形状 [batch, num_masks, H, W]，取第一张、分数最高的那个
     arr = masks[0].numpy() > 0
     if arr.ndim == 3:
-        # 选面积适中的那个：全选和全不选都没意义
+        # SAM2 一次返回 3 个候选（常见是「局部 / 整体 / 更大范围」）。
+        # 之前取「第一个有效候选」，结果常常拿到局部（比如只是一张脸），
+        # 反相后把脸当背景糊掉了。这里改成取「面积最大的有效候选」，
+        # 那通常才是一个完整的目标。
         areas = arr.reshape(arr.shape[0], -1).sum(axis=1)
         valid = np.where((areas > 0.0005 * h * w) & (areas < 0.95 * h * w))[0]
-        idx = int(valid[0]) if len(valid) else int(np.argmax(areas))
+        idx = int(valid[np.argmax(areas[valid])]) if len(valid) else int(np.argmax(areas))
         arr = arr[idx]
 
     LOGGER.info("分割完成：面积占比 %.1f%%", 100.0 * arr.sum() / (h * w))
@@ -134,9 +137,10 @@ def segment_in_box(image_rgb: np.ndarray, box) -> np.ndarray:
 
     arr = masks[0].numpy() > 0
     if arr.ndim == 3:
+        # 同上：取面积最大的有效候选，避免拿到局部（如只有一张脸）
         areas = arr.reshape(arr.shape[0], -1).sum(axis=1)
         valid = np.where((areas > 0.0005 * h * w) & (areas < 0.95 * h * w))[0]
-        idx = int(valid[0]) if len(valid) else int(np.argmax(areas))
+        idx = int(valid[np.argmax(areas[valid])]) if len(valid) else int(np.argmax(areas))
         arr = arr[idx]
     return arr
 

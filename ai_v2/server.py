@@ -182,7 +182,8 @@ class EditAutoRequest(BaseModel):
     scope: str = Field("background", description="background 只删主体以外的；all 全删")
     description: str | None = None
     conf: float = Field(0.35, description="检测置信度门槛")
-    limit: int = Field(0, description="最多处理几个目标，0 表示不限。先试删 1 个看效果")
+    limit: int = Field(0, description="最多处理几个目标，0 表示不限")
+    strength: float = Field(1.0, description="背景虚化强度")
 
 
 class EditAutoResponse(BaseModel):
@@ -199,24 +200,40 @@ class EditAutoResponse(BaseModel):
 
 @app.post("/edit_auto", response_model=EditAutoResponse)
 def do_edit_auto(req: EditAutoRequest):
-    """不用点，只给指令：自动找出要删的人/物。
+    """不用点，只给指令：突出主体。
 
-    流程：YOLO 检测 → 排除主体 → SAM2 逐个分割 → 合并掩码 → 一次重绘。
+    原本想「逐个分割每个路人再合并掩码」，但实测失败率很高：
+    SAM2 对每个人各分一次，其中任何一个分错（比如只分出半张脸），
+    合并后整片区域就废了。
+
+    改成「只分主体 + 背景全糊」：
+    只依赖一次分割，只要主体对，背景糊成什么样都无所谓，
+    而且效果更像真实的大光圈景深，不是「打马赛克」。
     """
+    import numpy as np
+
     t0 = time.time()
     img = _b64_to_rgb(req.image)
     h, w = img.shape[:2]
 
-    ambiguous = False
-    if req.target == "person":
-        others, main, all_dets, ambiguous = detect.pick_background_persons(img, conf=req.conf)
-        targets = others if req.scope == "background" else [d for d in all_dets if d["cls_id"] == 0]
-    else:
-        all_dets = detect.detect(img, conf=req.conf)
-        targets = all_dets
-        main = None
+    if req.target != "person":
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            message="目前只支持 person（人物主体突出），其他物体请用 /edit 点选",
+        )
 
-    # 几个人大小接近时，不替用户决定「谁是主体」，把候选交回去让用户选
+    others, main, all_dets, ambiguous = detect.pick_background_persons(img, conf=req.conf)
+
+    if main is None:
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            detected=all_dets,
+            message="画面里没有检测到人物",
+        )
+
+    # 几个人大小接近时，谁是主体是审美判断，交回用户
     if ambiguous and req.limit == 0:
         persons = [d for d in all_dets if d["cls_id"] == 0]
         return EditAutoResponse(
@@ -224,83 +241,64 @@ def do_edit_auto(req: EditAutoRequest):
             elapsed_ms=int((time.time() - t0) * 1000),
             detected=persons,
             kept_main=main,
-            message=(
-                "检测到多个人物且大小接近，无法判断谁是主体。"
-                "请指定保留哪一个（用 /edit 传 point 或 mask），"
-                "或设 limit=1 只处理面积最小的那个"
-            ),
+            message="检测到多个人物且大小接近，无法判断谁是主体，请指定保留哪一个",
         )
 
-    if req.limit and req.limit > 0:
-        targets = targets[:req.limit]
-
-    if not targets:
-        return EditAutoResponse(
-            ok=False,
-            elapsed_ms=int((time.time() - t0) * 1000),
-            detected=all_dets,
-            message="没有找到要处理的目标",
-        )
-
-    # 逐个分割后合并成一张大掩码
-    merged = np.zeros((h, w), dtype=bool)
-    for d in targets:
-        try:
-            m = segment.segment_in_box(img, d["box"])
-            merged |= m
-        except Exception as exc:
-            LOGGER.warning("某个目标分割失败，跳过：%s", exc)
-
-    if not merged.any():
-        return EditAutoResponse(
-            ok=False,
-            elapsed_ms=int((time.time() - t0) * 1000),
-            detected=all_dets,
-            message="目标分割结果为空",
-        )
-
-    # 带框和红色高亮的预览，让用户确认「删的是不是这些」
-    preview = img.astype(np.float32)
-    preview[merged] = preview[merged] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
-    preview = np.clip(preview, 0, 255).astype(np.uint8)
-
-    # 面积策略：小的删除，大的虚化。
-    # 一次删掉画面 40% 的内容，SDXL 要凭空造一大片场景，必然糊；
-    # 而虚化在视觉上更接近真实的大光圈效果，也更稳。
-    mask_ratio = float(merged.mean())
-    actual_op = req.op
-    auto_note = ""
-    if req.op == "remove" and mask_ratio > 0.15:
-        actual_op = "blur"
-        auto_note = f"选中面积 {mask_ratio*100:.0f}%，已自动改为虚化（更自然）"
-        LOGGER.info("面积 %.1f%% 超过阈值，自动改为虚化", 100 * mask_ratio)
-
+    # 只分割主体这一下
     try:
-        out = inpaint.run(img, merged, actual_op, req.description)
+        subject = segment.segment_in_box(img, main["box"])
     except Exception as exc:
-        LOGGER.exception("自动编辑失败")
+        LOGGER.exception("主体分割失败")
         return EditAutoResponse(
-            ok=False,
-            elapsed_ms=int((time.time() - t0) * 1000),
-            detected=all_dets,
-            message=f"重绘失败：{type(exc).__name__}",
+            ok=False, elapsed_ms=int((time.time() - t0) * 1000),
+            detected=all_dets, message="主体分割失败",
         )
+
+    from PIL import Image, ImageFilter
+
+    # 掩码膨胀几像素，避免主体边缘出现「清晰的人 + 一圈糊边」的光环
+    m = Image.fromarray((subject.astype(np.uint8) * 255), "L")
+    m = m.filter(ImageFilter.MaxFilter(11))
+    subject_wide = np.array(m) > 127
+
+    bg_mask = ~subject_wide
+    if bg_mask.mean() < 0.02:
+        return EditAutoResponse(
+            ok=False, elapsed_ms=int((time.time() - t0) * 1000),
+            detected=all_dets,
+            message="主体几乎占满画面，没有可虚化的背景",
+        )
+
+    base = max(8, min(h, w) // 30)
+    radius = int(base * max(0.6, req.strength if hasattr(req, "strength") else 1.0))
+
+    blurred = Image.fromarray(img).filter(ImageFilter.GaussianBlur(radius=radius))
+    soft = Image.fromarray((bg_mask.astype(np.uint8) * 255), "L").filter(
+        ImageFilter.GaussianBlur(radius=max(3, radius // 3))
+    )
+    out = Image.composite(blurred, Image.fromarray(img), soft)
+    out_arr = np.array(out)
+
+    # 给用户看的预览：背景铺一层淡红，说明「这些地方会被糊」
+    preview = img.astype(np.float32)
+    preview[bg_mask] = preview[bg_mask] * 0.72 + np.array([255, 90, 90], dtype=np.float32) * 0.28
+    preview = np.clip(preview, 0, 255).astype(np.uint8)
 
     elapsed = int((time.time() - t0) * 1000)
     LOGGER.info(
-        "自动编辑完成 | %d 个目标 | 面积 %.1f%% | 实际动作 %s | %d ms",
-        len(targets), 100 * mask_ratio, actual_op, elapsed,
+        "主体突出完成 | 主体 %.1f%% | 背景 %.1f%% | 半径 %d | %d ms",
+        100 * subject_wide.mean(), 100 * bg_mask.mean(), radius, elapsed,
     )
     return EditAutoResponse(
         ok=True,
-        image=_arr_to_b64(out, "JPEG", 92),
-        mask=_mask_to_b64(merged),
+        image=_arr_to_b64(out_arr, "JPEG", 92),
+        mask=_mask_to_b64(bg_mask),
         preview=_arr_to_b64(preview, "JPEG", 85),
         detected=all_dets,
         kept_main=main,
-        removed_count=len(targets),
+        removed_count=len(others),
         elapsed_ms=elapsed,
-        message=auto_note,
+        message=f"已突出主体，背景虚化（半径 {radius}，{len(others)} 个路人变糊）",
     )
 
 
