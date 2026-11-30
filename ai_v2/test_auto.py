@@ -2,8 +2,9 @@
 
 用法：
     python -m ai_v2.test_auto <图片路径>
-    python -m ai_v2.test_auto <图片路径> background      # 只删主体以外
-    python -m ai_v2.test_auto <图片路径> background 1    # 只删 1 个（看效果）
+    python -m ai_v2.test_auto <图片路径>                     # 突出主体，背景虚化
+    python -m ai_v2.test_auto <图片路径> background left     # 按方位删左边那个
+    python -m ai_v2.test_auto <图片路径> background right    # 按方位删右边那个
 """
 
 import base64
@@ -47,13 +48,16 @@ def main():
         print(f"图片不存在：{src}")
         return 1
     scope = sys.argv[2] if len(sys.argv) > 2 else "background"
-    limit = int(sys.argv[3]) if len(sys.argv) > 3 else 0
+    arg3 = sys.argv[3] if len(sys.argv) > 3 else ""
+    POSITIONS = ("left", "right", "center", "back", "front", "auto")
+    position = arg3 if arg3 in POSITIONS else "auto"
+    limit = int(arg3) if arg3.isdigit() else 0
 
     img = Image.open(src).convert("RGB")
     if max(img.size) > 1280:
         sc = 1280 / max(img.size)
         img = img.resize((int(img.width * sc), int(img.height * sc)), Image.LANCZOS)
-    print(f"输入：{src.name}  {img.size[0]}x{img.size[1]}  scope={scope}  limit={limit or '不限'}")
+    print(f"输入：{src.name}  {img.size[0]}x{img.size[1]}  方位={position}")
 
     res = _post("/edit_auto", {
         "image": _b64(img),
@@ -61,6 +65,7 @@ def main():
         "target": "person",
         "scope": scope,
         "limit": limit,
+        "position": position,
     })
 
     print(f"\n检测到 {len(res.get('detected', []))} 个目标：")
