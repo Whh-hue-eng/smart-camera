@@ -207,13 +207,29 @@ def do_edit_auto(req: EditAutoRequest):
     img = _b64_to_rgb(req.image)
     h, w = img.shape[:2]
 
+    ambiguous = False
     if req.target == "person":
-        others, main, all_dets = detect.pick_background_persons(img, conf=req.conf)
+        others, main, all_dets, ambiguous = detect.pick_background_persons(img, conf=req.conf)
         targets = others if req.scope == "background" else [d for d in all_dets if d["cls_id"] == 0]
     else:
         all_dets = detect.detect(img, conf=req.conf)
         targets = all_dets
         main = None
+
+    # 几个人大小接近时，不替用户决定「谁是主体」，把候选交回去让用户选
+    if ambiguous and req.limit == 0:
+        persons = [d for d in all_dets if d["cls_id"] == 0]
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            detected=persons,
+            kept_main=main,
+            message=(
+                "检测到多个人物且大小接近，无法判断谁是主体。"
+                "请指定保留哪一个（用 /edit 传 point 或 mask），"
+                "或设 limit=1 只处理面积最小的那个"
+            ),
+        )
 
     if req.limit and req.limit > 0:
         targets = targets[:req.limit]

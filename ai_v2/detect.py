@@ -88,24 +88,37 @@ def pick_background_persons(image_rgb: np.ndarray, conf: float = 0.35):
     - 面积最大
     - 越靠画面中心越可能是主体（自拍/半身像的主体通常在中间）
 
-    返回 (要删的人, 保留的主体, 全部检测结果)
+    返回 (要删的人, 保留的主体, 全部检测结果, 是否ambiguity)
+    ambiguity=True 表示几个人大小太接近，系统不该替用户决定。
+
+    为什么要有这个标志：两个人并排站着、大小差不多时，
+    「谁是主体」是审美判断，不是几何判断——这时候该让用户选。
     """
     dets = detect(image_rgb, conf=conf)
     persons = [d for d in dets if d["cls_id"] == CLASS_PERSON]
 
     if not persons:
-        return [], None, dets
+        return [], None, dets, False
 
     def score(d):
         cx, cy = d["center"]
-        # 离中心越近分越高（距离归一化后取反）
         centrality = 1.0 - min(1.0, ((cx - 0.5) ** 2 + (cy - 0.5) ** 2) ** 0.5 / 0.707)
         return d["area_ratio"] * 2.0 + centrality
 
     persons.sort(key=score, reverse=True)
     main = persons[0]
     others = persons[1:]
-    return others, main, dets
+
+    # 两个人（或更多人）面积接近时，不替用户做决定
+    ambiguous = False
+    if others:
+        top_area = max(main["area_ratio"], 1e-6)
+        for o in others:
+            if o["area_ratio"] / top_area > 0.75:
+                ambiguous = True
+                break
+
+    return others, main, dets, ambiguous
 
 
 def info():
