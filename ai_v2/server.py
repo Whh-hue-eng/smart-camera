@@ -165,8 +165,18 @@ def do_edit(req: EditRequest):
     if mask.shape[:2] != img.shape[:2]:
         return EditResponse(ok=False, image="", elapsed_ms=0)
 
+    # 「P 掉」与「模糊」是两件事：
+    #   . 用户说模糊 → 直接模糊，多大面积都行（这就是他想要的）
+    #   . 用户说删除 + 面积小 → 删除，干净
+    #   . 用户说删除 + 面积大 → 做不干净，降级为模糊，并在日志里标出来
+    actual_op = req.op
+    ratio = float(mask.mean())
+    if req.op == "remove" and ratio > 0.15:
+        actual_op = "blur"
+        LOGGER.info("掩码 %.1f%% 超过阈值，删除降级为虚化", 100 * ratio)
+
     try:
-        out = inpaint.run(img, mask, req.op, req.description)
+        out = inpaint.run(img, mask, actual_op, req.description)
     except Exception as exc:
         LOGGER.exception("编辑失败")
         return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
