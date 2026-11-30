@@ -35,3 +35,6 @@ desktop.ini
 
 # ===== 缓存目录 =====
 .cache/
+
+# ===== 临时测试图 =====
+smart camera/_test/

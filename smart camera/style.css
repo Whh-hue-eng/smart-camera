@@ -989,11 +989,15 @@ svg {
 .filter-bar {
   position: relative;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 4px;
-  width: fit-content;
+  width: auto;
+  max-width: calc(100% - 16px);
   margin: 9px auto 0;
   padding: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
   border-radius: 999px;
   background: rgba(14, 16, 24, 0.5);
   backdrop-filter: blur(14px) saturate(160%);
@@ -2190,3 +2194,6 @@ body.clean .topbar .brand { opacity: 0.78; }
   text-align: center;
   letter-spacing: 0.02em;
 }
+
+.filter-bar::-webkit-scrollbar { display: none; }
+.filter-pill { flex: 0 0 auto; }

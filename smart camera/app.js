@@ -31,17 +31,19 @@ const CONFIG = {
  * soft 的 -0.22 正好能把「AI 提到 1.25 偏红」的照片拉回自然肤色。
  * ------------------------------------------------------------------------- */
 const FILTERS = {
-  natural:    { label: "自然", mode: "offset", db: 0.00, ds: 0.00 },
-  clear:      { label: "清透", mode: "offset", db: 0.10, ds: 0.00 },
-  rich:       { label: "浓郁", mode: "offset", db: 0.00, ds: 0.18 },
-  soft:       { label: "柔和", mode: "offset", db: 0.04, ds: -0.22 },
-  // 下面两档是「风格滤镜」，用目标绝对值而不是倍数：
-  // 黑白必须把饱和度归零，日系是固定的通透感，用倍数在 AI 已提亮时会过曝。
-  // 参数来自 8 张黑白 + 7 张日系人像的实测（纯图，非截图）：
-  //   黑白  脸饱和 0.000
-  //   日系  脸亮度 152.5（正常 120.9 → 1.26）、脸饱和 0.217（正常 0.379 → 0.57）
-  monochrome: { label: "黑白", mode: "style", mb: 1.00, ms: 0.00 },
-  highkey:    { label: "日系", mode: "style", mb: 1.26, ms: 0.57 }
+  // 每档都是五参数联动：b 亮度倍数 / c 对比 / s 饱和倍数 / t 色温偏移 / v 暗角强度
+  // 数值按「肉眼一眼能看出差别」标定，不是微调
+  natural:    { label: "自然",   b: 1.00, c: 1.00, s: 1.00, t:  0.00, v: 0.00 },
+  clear:      { label: "清透",   b: 1.08, c: 1.12, s: 0.92, t: -0.08, v: 0.00 },
+  rich:       { label: "浓郁",   b: 0.98, c: 1.20, s: 1.45, t:  0.10, v: 0.18 },
+  soft:       { label: "柔和",   b: 1.06, c: 0.86, s: 0.78, t:  0.06, v: 0.00 },
+  monochrome: { label: "黑白",   b: 1.00, c: 1.22, s: 0.00, t:  0.00, v: 0.22 },
+  highkey:    { label: "日系",   b: 1.15, c: 0.92, s: 0.65, t: -0.10, v: 0.00 },
+  cinematic:  { label: "电影感", b: 0.90, c: 1.25, s: 0.80, t: -0.20, v: 0.40 },
+  retro:      { label: "复古",   b: 1.04, c: 0.88, s: 0.72, t:  0.25, v: 0.28 },
+  cool:       { label: "冷峻",   b: 0.96, c: 1.15, s: 0.85, t: -0.30, v: 0.12 },
+  warm:       { label: "暖阳",   b: 1.06, c: 1.08, s: 1.15, t:  0.32, v: 0.06 },
+  film:       { label: "胶片",   b: 1.00, c: 0.90, s: 0.88, t:  0.12, v: 0.32 }
 };
 
 // 文档 4.1 节五组标准测试数据
@@ -96,6 +98,31 @@ const ACCEPTANCE_ITEMS = [
 /* =========================================================================
  * 2. 像素处理引擎（严格遵循文档第 2 节：先亮度，后饱和度，基于原始帧）
  * ========================================================================= */
+// 暗角查表：按画布尺寸预计算一次，每像素只查表不做开方，成本几乎为零
+let vignetteLUT = null;
+let vignetteW = 0;
+let vignetteH = 0;
+
+function ensureVignetteLUT(w, h) {
+  if (vignetteLUT && vignetteW === w && vignetteH === h) return;
+  const lut = new Float32Array(w * h);
+  const cx = (w - 1) / 2;
+  const cy = (h - 1) / 2;
+  const maxD = Math.sqrt(cx * cx + cy * cy) || 1;
+  for (let y = 0; y < h; y++) {
+    const dy = y - cy;
+    for (let x = 0; x < w; x++) {
+      const dx = x - cx;
+      const d = Math.sqrt(dx * dx + dy * dy) / maxD;   // 0 中心 → 1 四角
+      // 中心完全保留，越往外压得越多；指数 2.2 让过渡更自然
+      lut[y * w + x] = 1 - Math.pow(d, 2.2);
+    }
+  }
+  vignetteLUT = lut;
+  vignetteW = w;
+  vignetteH = h;
+}
+
 const PixelProcessor = {
   /**
    * 对原始像素数组应用亮度与饱和度，写入目标数组（零重复分配，避免内存增长）
@@ -104,24 +131,35 @@ const PixelProcessor = {
    * @param {number} brightness - 亮度乘性系数 (0.5 ~ 2.0)
    * @param {number} saturation - 饱和度乘性系数 (0.0 ~ 2.0)
    */
-  apply(src, dst, brightness, saturation, contrast, temperature) {
+  apply(src, dst, brightness, saturation, contrast, temperature, vignette, width) {
     const len = src.length;
     const ct = typeof contrast === "number" ? contrast : 1.0;
     const tp = typeof temperature === "number" ? temperature : 0.0;
+    const vg = typeof vignette === "number" ? vignette : 0.0;
 
     const skipBright = Math.abs(brightness - 1.0) < 0.0005;
     const skipSat = Math.abs(saturation - 1.0) < 0.0005;
     const skipContrast = Math.abs(ct - 1.0) < 0.0005;
     const skipTemp = Math.abs(tp) < 0.005;
+    const skipVig = vg < 0.005;
 
-    // 四个系数都中性时直接拷贝原图，保证 100% 无损且极速
-    if (skipBright && skipSat && skipContrast && skipTemp) {
+    // 所有系数都中性时直接拷贝原图，保证 100% 无损且极速
+    if (skipBright && skipSat && skipContrast && skipTemp && skipVig) {
       dst.set(src);
       return;
     }
 
-    // 色温偏移量：±1.0 对应 ±18 个色阶（再大就偏色了）
-    const tempShift = tp * 18;
+    // 色温偏移量：±1.0 对应 ±45 个色阶（加强后才有明显冷暖感）
+    const tempShift = tp * 45;
+
+    // 暗角需要知道画布宽度才能查表
+    let vigLUT = null;
+    if (!skipVig && width) {
+      const hgt = Math.round(len / 4 / width);
+      ensureVignetteLUT(width, hgt);
+      vigLUT = vignetteLUT;
+    }
+    const vigStrength = vg;
 
     for (let i = 0; i < len; i += 4) {
       // ① 先乘亮度：RGB 三通道同时乘 brightness，截断到 0~255（不做 gamma）
@@ -142,7 +180,15 @@ const PixelProcessor = {
         b -= tempShift;
       }
 
-      // 三步做完统一截断，避免中间值越界
+      // ④ 暗角：越靠边缘压得越暗，把视线收拢到人脸
+      if (vigLUT) {
+        const vf = 1 - vigStrength * (1 - vigLUT[i >> 2]);
+        r *= vf;
+        g *= vf;
+        b *= vf;
+      }
+
+      // 四步做完统一截断，避免中间值越界
       if (r > 255) r = 255; else if (r < 0) r = 0;
       if (g > 255) g = 255; else if (g < 0) g = 0;
       if (b > 255) b = 255; else if (b < 0) b = 0;
@@ -574,10 +620,12 @@ const state = {
   targetSaturation: 1.0,
   targetContrast: 1.0,
   targetTemperature: 0.0,
+  targetVignette: 0.0,
   displayBrightness: 1.0,
   displaySaturation: 1.0,
   displayContrast: 1.0,
   displayTemperature: 0.0,
+  displayVignette: 0.0,
   note: "构图协调，保持即可",
   smoothTransition: true,
   manualLock: false,   // 手动拖动滑块后置真：暂停 AI 覆盖参数，直到点复位
@@ -646,11 +694,16 @@ function renderFrame() {
 
     if (Math.abs(dt) > 0.002) state.displayTemperature += dt * CONFIG.SMOOTH_LERP;
     else state.displayTemperature = state.targetTemperature;
+
+    const dv = state.targetVignette - state.displayVignette;
+    if (Math.abs(dv) > 0.002) state.displayVignette += dv * CONFIG.SMOOTH_LERP;
+    else state.displayVignette = state.targetVignette;
   } else {
     state.displayBrightness = state.targetBrightness;
     state.displaySaturation = state.targetSaturation;
     state.displayContrast = state.targetContrast;
     state.displayTemperature = state.targetTemperature;
+    state.displayVignette = state.targetVignette;
   }
 
   // 2. 刷新原始帧
@@ -672,8 +725,9 @@ function renderFrame() {
     const s = state.compareOriginal ? 1.0 : state.displaySaturation;
     const c = state.compareOriginal ? 1.0 : state.displayContrast;
     const t = state.compareOriginal ? 0.0 : state.displayTemperature;
+    const v = state.compareOriginal ? 0.0 : state.displayVignette;
 
-    PixelProcessor.apply(cachedRawImageData.data, reusableOutImageData.data, b, s, c, t);
+    PixelProcessor.apply(cachedRawImageData.data, reusableOutImageData.data, b, s, c, t, v, cachedRawImageData.width);
     previewCtx.putImageData(reusableOutImageData, 0, 0);
 
     const elapsed = performance.now() - t0;
@@ -708,10 +762,16 @@ function applyBackendPayload(brightness, saturation, note, seqNum, measure = nul
   const locked = state.manualLock === true;
   const srcB = locked ? state.targetBrightness : brightness;
   const srcS = locked ? state.targetSaturation : saturation;
-  const rawB = filter.mode === "style" ? Math.max(srcB, filter.mb) : srcB + filter.db;
-  const rawS = filter.mode === "style" ? filter.ms : srcS + filter.ds;
+  const rawB = srcB * (typeof filter.b === "number" ? filter.b : 1.0);
+  const rawS = srcS * (typeof filter.s === "number" ? filter.s : 1.0);
   const clampedB = Math.min(2.0, Math.max(0.5, rawB));
   const clampedS = Math.min(2.0, Math.max(0.0, rawS));
+
+  // 对比 / 色温 / 暗角由滤镜直接决定（AI 不参与这三项）
+  // 切滤镜就是要整套风格一起换，所以这里不受手动锁定限制
+  state.targetContrast = typeof filter.c === "number" ? filter.c : 1.0;
+  state.targetTemperature = typeof filter.t === "number" ? filter.t : 0.0;
+  state.targetVignette = typeof filter.v === "number" ? filter.v : 0.0;
 
   state.targetBrightness = clampedB;
   state.targetSaturation = clampedS;
@@ -1179,7 +1239,7 @@ function bindEvents() {
     const start = performance.now();
     for (let i = 0; i < 100; i++) {
       const p = MOCK_PRESETS[i % MOCK_PRESETS.length].payload;
-      PixelProcessor.apply(cachedRawImageData.data, reusableOutImageData.data, p.brightness, p.saturation, 1.0, 0.0);
+      PixelProcessor.apply(cachedRawImageData.data, reusableOutImageData.data, p.brightness, p.saturation, 1.0, 0.0, 0.0, cachedRawImageData.width);
     }
     previewCtx.putImageData(reusableOutImageData, 0, 0);
     const totalMs = performance.now() - start;
@@ -1225,10 +1285,11 @@ function bindEvents() {
 
   // ===== 参数微调按钮：不用语音也能调，点一下 ±固定步长 =====
   const TUNE_CFG = {
-    brightness:  { key: "targetBrightness",  label: "亮度", step: 0.20, min: 0.5,  max: 2.0 },
-    saturation:  { key: "targetSaturation",  label: "色彩", step: 0.20, min: 0.0,  max: 2.0 },
-    temperature: { key: "targetTemperature", label: "暖度", step: 0.15, min: -1.0, max: 1.0 },
-    contrast:    { key: "targetContrast",    label: "对比", step: 0.10, min: 0.5,  max: 1.5 },
+    // 步长按「一眼能看出变化」定，不是微调
+    brightness:  { key: "targetBrightness",  label: "亮度", step: 0.30, min: 0.5,  max: 2.0 },
+    saturation:  { key: "targetSaturation",  label: "色彩", step: 0.30, min: 0.0,  max: 2.0 },
+    temperature: { key: "targetTemperature", label: "暖度", step: 0.25, min: -1.0, max: 1.0 },
+    contrast:    { key: "targetContrast",    label: "对比", step: 0.20, min: 0.5,  max: 1.8 },
   };
 
   function refreshTuneButtons() {
@@ -1283,12 +1344,21 @@ function bindEvents() {
     { key: "contrast",    label: "对比", up: ["对比", "清楚", "锐", "硬"],    down: ["柔", "平", "软"] },
   ];
 
+  // 语义映射：用户说的是各种同义词，落到的都是同一档风格
+  // 顺序有讲究——越具体的放越前面，避免「清透」先被「清」吃掉
   const CMD_FILTERS = [
-    [/黑白|单色|去色/, "monochrome"],
-    [/日系|通透|高调|清透/, "highkey"],
-    [/浓郁|重彩/, "rich"],
-    [/柔和|淡雅/, "soft"],
-    [/自然|原色/, "natural"],
+    // 「质感」太泛（胶片质感、金属质感都用），从电影感里去掉，避免抢匹配
+    [/电影感|电影|大片|高级感|氛围|影视|叙事|剧照/, "cinematic"],
+    [/复古|怀旧|老照片|港风|港片|年代|做旧|文艺片/, "retro"],
+    [/冷峻|清冷|高冷|蓝调|性冷淡|冷色系/, "cool"],
+    [/暖阳|阳光|金色|夕阳|黄昏|温柔|暖色系/, "warm"],
+    [/胶片|文艺|颗粒|oldschool/i, "film"],
+    [/黑白|单色|去色|无彩色/, "monochrome"],
+    [/日系|通透|高调|小清新|发白|清透/, "highkey"],
+    [/浓郁|重彩|鲜艳|浓烈|冲击|重口/, "rich"],
+    [/柔和|淡雅|绵软|柔光/, "soft"],
+    [/清透|干净|清爽|明亮/, "clear"],
+    [/自然|原色|默认|不加|原图/, "natural"],
   ];
 
   // 历史栈：支持「撤销」，最多存 30 步
