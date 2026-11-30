@@ -112,7 +112,8 @@ def _fit(image, mask, max_side=1024):
     return image.resize(size, Image.LANCZOS), mask.resize(size, Image.NEAREST), scale
 
 
-def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | None = None, engine: str = "auto"):
+def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | None = None,
+        engine: str = "auto", dilate: int = 6):
     """执行一次编辑，返回 RGB 数组。
 
     image_rgb : HxWx3, uint8
@@ -140,6 +141,17 @@ def run(image_rgb: np.ndarray, mask: np.ndarray, op: str, description: str | Non
         out = Image.composite(blurred, image, soft)
         LOGGER.info("虚化完成 | 半径 %d | 掩码占比 %.1f%%", radius, 100 * mask.mean())
         return np.array(out)
+
+    # ---- 掩码膨胀 ----
+    # 半透明物体（饮料瓶、玻璃杯）和物体边缘的阴影，往往落在掩码之外。
+    # 只抹掉「瓶身轮廓」，剩下的边缘和半透明过渡带会让它看起来仍像个瓶子。
+    # 往外扩几像素可以把这些残留一起吃掉。
+    if dilate and dilate > 0 and op in ("remove", "replace"):
+        from PIL import Image as _Img, ImageFilter as _F
+
+        _m = _Img.fromarray((mask.astype(np.uint8) * 255), "L")
+        _m = _m.filter(_F.MaxFilter(dilate * 2 + 1))
+        mask = np.array(_m) > 127
 
     # ---- 引擎选择 ----
     # remove 走 LaMa（专精「延续纹理填洞」，0.5 秒，不留残影）

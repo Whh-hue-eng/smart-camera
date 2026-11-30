@@ -120,6 +120,7 @@ class EditRequest(BaseModel):
     mask: str = Field(..., description="base64 掩码，白色为要重绘的区域")
     op: str = Field("remove", description="remove/replace/add/recolor/blur/outpaint")
     description: str | None = Field(None, description="replace/add/recolor 时必填")
+    dilate: int = Field(6, description="掩码外扩像素")
 
 
 class EditResponse(BaseModel):
@@ -176,7 +177,7 @@ def do_edit(req: EditRequest):
         LOGGER.info("掩码 %.1f%% 超过阈值，删除降级为虚化", 100 * ratio)
 
     try:
-        out = inpaint.run(img, mask, actual_op, req.description)
+        out = inpaint.run(img, mask, actual_op, req.description, dilate=req.dilate)
     except Exception as exc:
         LOGGER.exception("编辑失败")
         return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
@@ -194,6 +195,7 @@ class EditAutoRequest(BaseModel):
     conf: float = Field(0.35, description="检测置信度门槛")
     limit: int = Field(0, description="最多处理几个目标，0 表示不限")
     strength: float = Field(1.0, description="背景虚化强度")
+    dilate: int = Field(6, description="掩码外扩像素，用来吃掉物体边缘的半透明带和阴影")
     position: str = Field("auto", description="left/right/center/back/front/auto。指定了方位就删那一个，不指定则突出主体")
 
 
@@ -259,7 +261,7 @@ def do_edit_auto(req: EditAutoRequest):
 
         # 明确说了「去掉」，就走删除，不自动转虚化——但面积大时提醒一句
         try:
-            out = inpaint.run(img, mask, "remove", req.description)
+            out = inpaint.run(img, mask, "remove", req.description, dilate=req.dilate)
         except Exception:
             LOGGER.exception("删除失败")
             return EditAutoResponse(
