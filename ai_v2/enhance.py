@@ -124,7 +124,15 @@ def restore_face(image_rgb: np.ndarray) -> tuple[np.ndarray, int]:
         )
     if output is None:
         return image_rgb, 0
-    faces = len(getattr(_restorer, "face_helper", None).alls_face_pts) if getattr(_restorer, "face_helper", None) else 0
+    # 属性名是 all_face_pts（不是 alls_face_pts）；
+    # 用 getattr 兜底，避免不同版本 gfpgan 改名时整条链路挂掉
+    helper = getattr(_restorer, "face_helper", None)
+    try:
+        faces = len(getattr(helper, "all_face_pts", []) or [])
+    except Exception:
+        faces = 0
+    if faces == 0:
+        faces = len(getattr(helper, "det_faces", []) or [])
     LOGGER.info("人脸修复完成 | 检测到 %d 张脸", faces)
     return cv2.cvtColor(output, cv2.COLOR_BGR2RGB), faces
 
