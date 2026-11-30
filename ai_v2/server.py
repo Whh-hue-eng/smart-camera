@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import detect, inpaint, intent, lama, runtime, segment
+from . import detect, enhance, inpaint, intent, lama, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -434,6 +434,60 @@ def do_blur_bg(req: BlurBgRequest):
     return EditResponse(ok=True, image=_arr_to_b64(np.array(out), "JPEG", 92), elapsed_ms=elapsed)
 
 
+class EnhanceRequest(BaseModel):
+    image: str = Field(..., description="base64 原图")
+    op: str = Field("upscale", description="upscale 超分 / face 人脸修复")
+    scale: float = Field(2.0, description="超分倍数，2 或 4")
+
+
+class EnhanceResponse(BaseModel):
+    ok: bool
+    image: str
+    elapsed_ms: int
+    faces: int = 0
+    message: str = ""
+
+
+@app.post("/enhance", response_model=EnhanceResponse)
+def do_enhance(req: EnhanceRequest):
+    """画质增强：放大 或 修脸。"""
+    t0 = time.time()
+    img = _b64_to_rgb(req.image)
+
+    try:
+        if req.op == "upscale":
+            # 4 倍太慢且收益边际，默认 2 倍
+            scale = 4.0 if req.scale >= 3 else 2.0
+            out = enhance.upscale(img, scale)
+            elapsed = int((time.time() - t0) * 1000)
+            LOGGER.info("超分 | %s → %s | %d ms", img.shape[:2], out.shape[:2], elapsed)
+            return EnhanceResponse(
+                ok=True, image=_arr_to_b64(out, "JPEG", 92), elapsed_ms=elapsed,
+                message=f"已放大 {scale:.0f} 倍（{img.shape[1]}×{img.shape[0]} → {out.shape[1]}×{out.shape[0]}）",
+            )
+
+        if req.op == "face":
+            out, faces = enhance.restore_face(img)
+            elapsed = int((time.time() - t0) * 1000)
+            if faces == 0:
+                return EnhanceResponse(
+                    ok=False, image="", elapsed_ms=elapsed, faces=0,
+                    message="这张图里没检测到人脸",
+                )
+            return EnhanceResponse(
+                ok=True, image=_arr_to_b64(out, "JPEG", 92), elapsed_ms=elapsed,
+                faces=faces, message=f"修复了 {faces} 张脸",
+            )
+
+        return EnhanceResponse(ok=False, image="", elapsed_ms=0, message=f"未知操作 {req.op}")
+    except Exception as exc:
+        LOGGER.exception("画质增强失败")
+        return EnhanceResponse(
+            ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000),
+            message=f"{type(exc).__name__}: {exc}",
+        )
+
+
 @app.get("/models")
 def models_status():
     return {
@@ -442,6 +496,7 @@ def models_status():
         "inpaint": inpaint.info(),
         "detect": detect.info(),
         "lama": lama.info(),
+        "enhance": enhance.info(),
     }
 
 
