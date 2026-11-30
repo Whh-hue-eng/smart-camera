@@ -304,6 +304,57 @@ def do_edit_auto(req: EditAutoRequest):
     )
 
 
+class BlurBgRequest(BaseModel):
+    image: str = Field(..., description="base64 原图")
+    strength: float = Field(1.0, description="虚化强度，0.5 轻微 / 1.0 标准 / 1.6 强")
+
+
+@app.post("/blur_bg", response_model=EditResponse)
+def do_blur_bg(req: BlurBgRequest):
+    """背景虚化：保住主体清晰，把主体以外全部糊掉。
+
+    和 /edit_auto 正好相反——那个模糊掩码内，这个模糊掩码外。
+    不需要生成模型，一条高斯模糊，几百毫秒出图。
+    """
+    import numpy as np
+
+    t0 = time.time()
+    img = _b64_to_rgb(req.image)
+
+    others, main, dets, _ = detect.pick_background_persons(img, conf=0.25)
+    if main is None:
+        return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
+
+    try:
+        subject = segment.segment_in_box(img, main["box"])
+    except Exception as exc:
+        LOGGER.exception("主体分割失败")
+        return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
+
+    # 稍微膨胀主体掩码一圈，避免人像边缘出现"光环"
+    from PIL import Image, ImageFilter
+
+    m = Image.fromarray((subject.astype(np.uint8) * 255), "L")
+    m = m.filter(ImageFilter.MaxFilter(9))
+    subject_wide = np.array(m) > 127
+
+    bg_mask = ~subject_wide
+
+    # strength 通过放大半径实现
+    base = max(8, min(img.shape[:2]) // 30)
+    radius = int(base * max(0.4, req.strength))
+
+    blurred = Image.fromarray(img).filter(ImageFilter.GaussianBlur(radius=radius))
+    soft = Image.fromarray((bg_mask.astype(np.uint8) * 255), "L").filter(
+        ImageFilter.GaussianBlur(radius=max(3, radius // 3))
+    )
+    out = Image.composite(blurred, Image.fromarray(img), soft)
+
+    elapsed = int((time.time() - t0) * 1000)
+    LOGGER.info("背景虚化 | 主体面积 %.1f%% | 半径 %d | %d ms", 100 * subject_wide.mean(), radius, elapsed)
+    return EditResponse(ok=True, image=_arr_to_b64(np.array(out), "JPEG", 92), elapsed_ms=elapsed)
+
+
 @app.get("/models")
 def models_status():
     return {
