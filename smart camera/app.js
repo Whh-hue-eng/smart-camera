@@ -1996,6 +1996,7 @@ function bindEvents() {
       recording = true;
       cmdMicBtn.classList.add("listening", "recording");
       setCmdHint("● 正在录音…说完再点一次", "#ff8080");
+      showVoice("正在听…说完再点一次", "recording");
     } catch (err) {
       const name = err && err.name ? err.name : "未知";
       const msg = name === "NotAllowedError"
@@ -2017,6 +2018,7 @@ function bindEvents() {
         cmdMicBtn.classList.remove("listening", "recording");
         cmdMicBtn.classList.add("recognizing");
         setCmdHint("正在识别…", "#ffd479");
+        showVoice("正在识别…", "working");
         try {
           const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
           // 太小说明基本没录到声音
@@ -2036,10 +2038,14 @@ function bindEvents() {
             cmdMicBtn.classList.add("success");
             setTimeout(() => cmdMicBtn.classList.remove("success"), 900);
             setCmdHint(`✓ 听到：${data.text}`, "#8fe3b0");
+            showVoice(`✓ ${data.text}`, "done");
+            hideVoice(1400);
             runCommand(data.text);
             resolve(data.text);
           } else {
             setCmdHint(data.message || "没听清，再说一遍", "#ffd479");
+            showVoice(data.message || "没听清，再说一遍", "fail");
+            hideVoice(1800);
             resolve(null);
           }
         } catch (err) {
@@ -2057,6 +2063,24 @@ function bindEvents() {
   }
 
   const dockMicBtn = document.getElementById("dockMicBtn");
+  const voiceOverlay = document.getElementById("voiceOverlay");
+  const voiceText = document.getElementById("voiceText");
+
+  function showVoice(text, state) {
+    if (!voiceOverlay) return;
+    voiceOverlay.removeAttribute("hidden");
+    voiceOverlay.classList.toggle("done", state === "done");
+    voiceOverlay.classList.toggle("fail", state === "fail");
+    if (voiceText) voiceText.textContent = text;
+  }
+
+  function hideVoice(delay) {
+    if (!voiceOverlay) return;
+    setTimeout(() => {
+      voiceOverlay.setAttribute("hidden", "");
+      voiceOverlay.classList.remove("done", "fail");
+    }, delay || 0);
+  }
 
   // 横幅也用来显示语音状态，让用户在画面上直接看到「听到了没有」
   function setBannerVoice(text, color) {

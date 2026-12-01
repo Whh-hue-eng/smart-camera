@@ -177,6 +177,14 @@
           <input id="uploadInput" type="file" accept="image/*" />
 
           <!-- 编辑层：进入编辑模式后覆盖画面，点一下取坐标 -->
+          <!-- 语音录音浮层：让用户看到「正在听」 -->
+          <div class="voice-overlay" id="voiceOverlay" hidden>
+            <div class="voice-wave">
+              <i></i><i></i><i></i><i></i><i></i>
+            </div>
+            <div class="voice-text" id="voiceText">正在听…说完再点一次</div>
+          </div>
+
           <div class="edit-layer" id="editLayer" hidden>
             <div class="edit-hint" id="editHint">点一下要去掉的东西</div>
             <canvas id="drawCanvas" class="draw-canvas"></canvas>
@@ -201,7 +209,7 @@
           </div>
 
           <!-- 三分构图线（已停用：拍摄指导功能不再需要） -->
-          <div class="grid-overlay visible" id="gridOverlay">
+          <div class="grid-overlay" id="gridOverlay">
             <div class="grid-line-v1"></div>
             <div class="grid-line-v2"></div>
             <div class="grid-line-h1"></div>
@@ -329,10 +337,6 @@
             <button id="compareBtn" class="ctl" type="button" title="点击切换：查看原图 / 调整后（C）">
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M12 5v14" /><path d="M12 5h6A3 3 0 0 1 21 8v8a3 3 0 0 1-3 3h-6z" class="fill" /></svg></span>
               <span class="ctl-label">对比原图</span>
-            </button>
-            <button id="gridBtn" class="ctl btn-active" type="button" title="构图辅助线（G）">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" /><path d="M9 3v18M15 3v18M3 9h18M3 15h18" /></svg></span>
-              <span class="ctl-label">辅助线</span>
             </button>
             <button id="switchCamBtn" class="ctl" type="button" title="前置 / 后置摄像头切换">
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z" /><circle cx="12" cy="13" r="3.4" /><path d="M17.5 4.5a5 5 0 0 1 2 3.2" /><path d="M20 3.5V8h-4.5" /></svg></span>
