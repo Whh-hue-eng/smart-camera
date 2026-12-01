@@ -626,11 +626,11 @@ const state = {
   displayContrast: 1.0,
   displayTemperature: 0.0,
   displayVignette: 0.0,
-  note: "构图协调，保持即可",
+  note: "",
   smoothTransition: true,
   manualLock: false,   // 手动拖动滑块后置真：暂停 AI 覆盖参数，直到点复位
   compareOriginal: false,
-  showGrid: true,
+  showGrid: false,
   cameraStream: null,
   facingMode: "environment", // "environment" 后置 | "user" 前置
   filterKey: "natural",      // 滤镜风格，见 FILTERS
@@ -1129,14 +1129,16 @@ function bindEvents() {
     compareBadge.classList.toggle("visible", state.compareOriginal);
   });
 
-  // 构图辅助线
+  // 构图辅助线已按需求停用（拍摄指导功能下线），保留逻辑但不渲染按钮
   const gridBtn = document.getElementById("gridBtn");
   const gridOverlay = document.getElementById("gridOverlay");
-  gridBtn.addEventListener("click", () => {
-    state.showGrid = !state.showGrid;
-    gridBtn.classList.toggle("btn-active", state.showGrid);
-    gridOverlay.classList.toggle("visible", state.showGrid);
-  });
+  if (gridBtn) {
+    gridBtn.addEventListener("click", () => {
+      state.showGrid = !state.showGrid;
+      gridBtn.classList.toggle("btn-active", state.showGrid);
+      if (gridOverlay) gridOverlay.classList.toggle("visible", state.showGrid);
+    });
+  }
 
   // 平滑过渡开关
   const smoothBtn = document.getElementById("smoothBtn");
@@ -2045,7 +2047,7 @@ const UI = {
       if (key === "t") this.cycleTheme();
       else if (key === "d") document.getElementById("togglePanelBtn").click();
       else if (key === "h") this.toggleClean();
-      else if (key === "g") document.getElementById("gridBtn").click();
+      else if (key === "g") { const g = document.getElementById("gridBtn"); if (g) g.click(); }
       else if (key === "c") document.getElementById("compareBtn").click();
       else if (key === "escape" && !workspace.classList.contains("panel-hidden")) this.setPanelHidden(true);
       else if (/^[1-5]$/.test(key)) {
