@@ -1654,6 +1654,27 @@ function bindEvents() {
     return rawCanvas.toDataURL("image/jpeg", 0.92).split(",")[1];
   }
 
+  /**
+   * 把编辑结果存进相册。
+   * 浏览器不允许直接写系统相册，所以用一次下载来实现——
+   * 用户会在相册里看到「编辑_时间戳.jpg」，想存几次存几次，不覆盖。
+   */
+  function saveToAlbum(b64) {
+    try {
+      const a = document.createElement("a");
+      a.href = b64.startsWith("data:") ? b64 : "data:image/jpeg;base64," + b64;
+      const ts = new Date();
+      const pad = (n) => String(n).padStart(2, "0");
+      a.download = `编辑_${pad(ts.getHours())}${pad(ts.getMinutes())}${pad(ts.getSeconds())}.jpg`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      addLog?.("已存入相册：" + a.download, "ok");
+    } catch (err) {
+      addLog?.("存相册失败：" + (err && err.message), "warn");
+    }
+  }
+
   function applyEditedImage(b64) {
     const img = new Image();
     img.onload = () => {
@@ -1698,6 +1719,7 @@ function bindEvents() {
       state.sourceMode = "upload";
       state.needsStaticRedraw = true;
       editLayer.removeAttribute("hidden");
+      sizeDrawCanvas();
       setEditHint(EDIT_BANNER);
     };
     img.src = editSnapshot;
@@ -1716,13 +1738,134 @@ function bindEvents() {
     });
   }
 
-  if (editLayer) {
-    editLayer.addEventListener("click", async (event) => {
-      if (editBusy) return;
+  // ============================================================
+  // 画笔圈选：拖动画出区域，松手后可「应用」或「清空」
+  // 轻点（没拖动）仍然走 SAM2 点选，两种方式并存：
+  //   · 点 —— 适合痘、小瑕疵，模型自己找边界
+  //   · 画 —— 适合瓶子这类形状明确的东西，用户画的形状就是边界
+  // ============================================================
+  const drawCanvas = document.getElementById("drawCanvas");
+  const drawActions = document.getElementById("drawActions");
+  const drawApplyBtn = document.getElementById("drawApplyBtn");
+  const drawClearBtn = document.getElementById("drawClearBtn");
+  const dctx = drawCanvas ? drawCanvas.getContext("2d") : null;
 
-      const rect = editLayer.getBoundingClientRect();
-      const x = (event.clientX - rect.left) / rect.width;
-      const y = (event.clientY - rect.top) / rect.height;
+  let drawing = false;
+  let moved = false;
+  let strokePoints = 0;
+  let downAt = 0;
+
+  function sizeDrawCanvas() {
+    if (!drawCanvas || !state.staticImage) return;
+    const w = state.staticImage.naturalWidth || state.staticImage.width;
+    const h = state.staticImage.naturalHeight || state.staticImage.height;
+    if (drawCanvas.width !== w || drawCanvas.height !== h) {
+      drawCanvas.width = w;
+      drawCanvas.height = h;
+    }
+    dctx.clearRect(0, 0, w, h);
+    if (drawActions) drawActions.setAttribute("hidden", "");
+  }
+
+  function canvasPoint(evt) {
+    const rect = drawCanvas.getBoundingClientRect();
+    return {
+      x: (evt.clientX - rect.left) / rect.width * drawCanvas.width,
+      y: (evt.clientY - rect.top) / rect.height * drawCanvas.height,
+    };
+  }
+
+  async function runEditWithMask(maskB64, areaHintLabel) {
+    editBusy = true;
+    editLayer.classList.add("busy");
+    setEditHint("正在处理…");
+
+    try {
+      const imageB64 = currentFrameB64();
+      let res = await postJSON("/edit", {
+        image: imageB64,
+        mask: maskB64,
+        op: "remove",
+        dilate: 8,
+      });
+
+      if (res.need_choice) {
+        const useBlur = window.confirm(
+          (res.advice || "这块面积较大，填起来可能不自然。") +
+          "\n\n点「确定」用虚化（更自然），点「取消」仍然去掉（可能留痕）"
+        );
+        setEditHint(useBlur ? "正在虚化…" : "正在去掉…");
+        res = await postJSON("/edit", {
+          image: imageB64,
+          mask: maskB64,
+          op: useBlur ? "blur" : "remove",
+          force: !useBlur,
+          dilate: 8,
+        });
+      }
+
+      if (!res.ok || !res.image) throw new Error("处理失败");
+
+      applyEditedImage(res.image);
+      saveToAlbum(res.image);
+      showToast("已存入相册，可在相册找回");
+      setEditHint(`${EDIT_BANNER}（${areaHintLabel} · ${res.elapsed_ms}ms）`);
+      addLog?.(`编辑完成 ${res.elapsed_ms}ms`, "ok");
+    } catch (err) {
+      setEditHint("失败了：" + (err && err.message ? err.message : "未知错误"));
+      addLog?.("编辑失败：" + (err && err.message), "warn");
+    } finally {
+      editBusy = false;
+      editLayer.classList.remove("busy");
+    }
+  }
+
+  if (drawCanvas && dctx) {
+    drawCanvas.addEventListener("pointerdown", (evt) => {
+      if (editBusy) return;
+      const p = canvasPoint(evt);
+      drawing = true;
+      moved = false;
+      strokePoints = 0;
+      downAt = Date.now();
+      dctx.beginPath();
+      dctx.moveTo(p.x, p.y);
+      dctx.strokeStyle = "rgba(255,70,70,0.82)";
+      dctx.lineWidth = Math.max(18, drawCanvas.width * 0.018);
+      dctx.lineCap = "round";
+      dctx.lineJoin = "round";
+      evt.preventDefault();
+    });
+
+    drawCanvas.addEventListener("pointermove", (evt) => {
+      if (!drawing) return;
+      const p = canvasPoint(evt);
+      dctx.lineTo(p.x, p.y);
+      dctx.stroke();
+      strokePoints += 1;
+      if (strokePoints > 3) moved = true;
+      evt.preventDefault();
+    });
+
+    const endStroke = async (evt) => {
+      if (!drawing) return;
+      drawing = false;
+      evt.preventDefault();
+
+      // 拖动了 → 进入圈选模式，等用户点「应用」
+      if (moved && strokePoints > 3) {
+        if (drawActions) drawActions.removeAttribute("hidden");
+        setEditHint("松手后点「应用」处理这块，或「清空」重画");
+        return;
+      }
+
+      // 没拖动 → 当作点击，走 SAM2 点选
+      dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      if (drawActions) drawActions.setAttribute("hidden", "");
+
+      const rect = drawCanvas.getBoundingClientRect();
+      const x = (evt.clientX - rect.left) / rect.width;
+      const y = (evt.clientY - rect.top) / rect.height;
       if (x < 0 || x > 1 || y < 0 || y > 1) return;
 
       editBusy = true;
@@ -1731,14 +1874,11 @@ function bindEvents() {
 
       try {
         const imageB64 = currentFrameB64();
-
-        // ① 分割出点到的那个东西
         const seg = await postJSON("/segment", { image: imageB64, point: [x, y] });
         if (!seg.ok) throw new Error("没认出这里有什么");
 
         setEditHint(`选中 ${(seg.area_ratio * 100).toFixed(0)}%，正在处理…`);
 
-        // ② 重绘
         let res = await postJSON("/edit", {
           image: imageB64,
           mask: seg.mask,
@@ -1746,7 +1886,6 @@ function bindEvents() {
           dilate: 16,
         });
 
-        // ③ 面积超过阈值时，问一句再决定
         if (res.need_choice) {
           const useBlur = window.confirm(
             (res.advice || "这块面积较大，填起来可能不自然。") +
@@ -1765,9 +1904,9 @@ function bindEvents() {
         if (!res.ok || !res.image) throw new Error("处理失败");
 
         applyEditedImage(res.image);
-        showToast(res.advice || "处理完成，可点撤销还原");
-        setEditHint(`${EDIT_BANNER}（已完成 ${res.elapsed_ms}ms）`);
-        addLog?.(`编辑完成 ${res.elapsed_ms}ms 面积 ${(seg.area_ratio * 100).toFixed(0)}%`, "ok");
+        saveToAlbum(res.image);
+        showToast("已存入相册");
+        setEditHint(`${EDIT_BANNER}（点选 ${(seg.area_ratio * 100).toFixed(0)}%）`);
       } catch (err) {
         setEditHint("失败了：" + (err && err.message ? err.message : "未知错误"));
         addLog?.("编辑失败：" + (err && err.message), "warn");
@@ -1775,10 +1914,31 @@ function bindEvents() {
         editBusy = false;
         editLayer.classList.remove("busy");
       }
+    };
+
+    drawCanvas.addEventListener("pointerup", endStroke);
+    drawCanvas.addEventListener("pointercancel", endStroke);
+  }
+
+  if (drawApplyBtn) {
+    drawApplyBtn.addEventListener("click", async () => {
+      if (editBusy) return;
+      const maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
+      if (drawActions) drawActions.setAttribute("hidden", "");
+      await runEditWithMask(maskB64, "圈选");
+      dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
     });
   }
 
-  // ----- 语音输入：浏览器识别，不支持时明确告知 -----
+  if (drawClearBtn) {
+    drawClearBtn.addEventListener("click", () => {
+      dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      if (drawActions) drawActions.setAttribute("hidden", "");
+      setEditHint(EDIT_BANNER);
+    });
+  }
+
+  // ----- 语音输入：浏览器识别，不支持时明确告知 -----  // ----- 语音输入：浏览器识别，不支持时明确告知 -----
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognizing = false;
   let recog = null;

@@ -179,6 +179,11 @@
           <!-- 编辑层：进入编辑模式后覆盖画面，点一下取坐标 -->
           <div class="edit-layer" id="editLayer" hidden>
             <div class="edit-hint" id="editHint">点一下要去掉的东西</div>
+            <canvas id="drawCanvas" class="draw-canvas"></canvas>
+            <div class="draw-actions" id="drawActions" hidden>
+              <button id="drawClearBtn" type="button" class="draw-btn ghost">清空</button>
+              <button id="drawApplyBtn" type="button" class="draw-btn primary">应用</button>
+            </div>
           </div>
 
           <!-- 四角对焦框 -->
