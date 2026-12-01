@@ -19,7 +19,9 @@ Preset = Literal[
 #   add     在空区域画东西  blur    不重绘，直接模糊
 #   recolor 重绘成指定颜色  outpaint 向外扩展画布
 EditOp = Literal["remove", "replace", "add", "blur", "recolor", "outpaint"]
-EditTarget = Literal["person", "object", "skin", "background", "auto"]
+# 不再限定枚举：语音里说的具体物体（bottle / cup / hanger …）要能原样透传给检测器。
+# person / skin / background / auto 这几个词仍保留其语义，由下游分支识别。
+EditTarget = str
 
 
 class ParamCommand(BaseModel):
