@@ -1290,6 +1290,13 @@ function bindEvents() {
   }
 
   // ===== 参数微调按钮：不用语音也能调，点一下 ±固定步长 =====
+  // 隐藏调试用的亮度/饱和度滑块，用户只通过五个加减号按钮调节
+  ["sliderBright", "sliderSat"].forEach((id) => {
+    const el = document.getElementById(id);
+    const wrap = el && el.closest("label");
+    if (wrap) wrap.style.display = "none";
+  });
+
   const TUNE_CFG = {
     // 步长按「一眼能看出变化」定，不是微调
     brightness:  { key: "targetBrightness",  label: "亮度", step: 0.30, min: 0.5,  max: 2.0 },
@@ -2129,20 +2136,28 @@ function bindEvents() {
 
       recog.onstart = () => {
         recognizing = true;
-        cmdMicBtn.classList.add("listening");
+        cmdMicBtn.classList.add("listening", "recording");
         setCmdHint("正在听…说完自动结束", "#8fe3b0");
+        showVoice("正在听…说完自动结束", "recording");
       };
       recog.onresult = (e) => {
         let text = "";
         for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
         if (cmdInput) cmdInput.value = text;
-        if (e.results[e.results.length - 1].isFinal) runCommand(text);
+        showVoice(text ? `听到：${text}` : "正在听…", "working");
+        if (e.results[e.results.length - 1].isFinal) {
+          showVoice(`✓ ${text}`, "done");
+          hideVoice(1200);
+          runCommand(text);
+        }
       };
       recog.onerror = (e) => {
         const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
           : e.error === "network" ? "浏览器识别连不上，已切到后端识别，再点一次麦克风试试"
           : "识别出错：" + e.error;
         setCmdHint(msg, "#ffd479");
+        showVoice(msg, "fail");
+        hideVoice(1800);
         // 网络类错误说明这条路走不通，标记一下让下次走录音
         if (e.error === "network" || e.error === "service-not-allowed") {
           recog = null;
@@ -2150,7 +2165,8 @@ function bindEvents() {
       };
       recog.onend = () => {
         recognizing = false;
-        cmdMicBtn.classList.remove("listening");
+        cmdMicBtn.classList.remove("listening", "recording");
+        hideVoice(1200);
         if (cmdHint && cmdHint.style.color !== "rgb(255, 212, 121)") setCmdHint(CMD_HINT_DEFAULT, "");
       };
 

@@ -217,7 +217,7 @@
           </div>
 
           <!-- 顶部 HUD -->
-          <div class="hud-top">
+          <div class="hud-top" hidden>
             <div class="hud-chip-group">
               <span class="hud-chip hud-b">
                 <i class="hud-dot"></i>
@@ -310,13 +310,13 @@
             <span class="tune-label">暗角</span>
             <button class="tune-btn" type="button" data-tune="vignette" data-dir="1" aria-label="加深暗角">+</button>
           </div>
-          <button class="tune-cmd-btn" id="cmdToggleBtn" type="button" title="按住说话">🎤</button>
+          <button class="tune-cmd-btn" id="cmdToggleBtn" type="button" title="按住说话" hidden>🎤</button>
         </div>
 
         <!-- 指令面板：说出来或打出来，一句话就调 -->
         <div class="cmd-panel" id="cmdPanel" hidden>
           <div class="cmd-row">
-            <button class="cmd-mic" id="cmdMicBtn" type="button" title="按住说话">🎤</button>
+            <button class="cmd-mic" id="cmdMicBtn" type="button" title="按住说话" hidden>🎤</button>
             <input class="cmd-input" id="cmdInput" type="text" autocomplete="off"
                    placeholder="说一句：亮一点 / 暖一点 / 太黄了 / 黑白" />
             <button class="cmd-send" id="cmdSendBtn" type="button">→</button>
