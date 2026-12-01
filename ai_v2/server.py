@@ -101,8 +101,14 @@ def _mask_to_b64(mask: np.ndarray) -> str:
 
 
 def _b64_to_mask(data: str) -> np.ndarray:
+    """把掩码图转成布尔数组。
+
+    阈值取 10 而不是 127：用户用画笔圈选时前端画的是红色笔迹，
+    转灰度后大约 132，边缘抗锯齿会掉到 60~100，用 127 会漏掉边缘。
+    SAM2 生成的是纯 0/255，用 10 同样正确。
+    """
     raw = base64.b64decode(data.split(",")[-1])
-    return np.array(Image.open(io.BytesIO(raw)).convert("L")) > 127
+    return np.array(Image.open(io.BytesIO(raw)).convert("L")) > 10
 
 
 class SegmentRequest(BaseModel):
