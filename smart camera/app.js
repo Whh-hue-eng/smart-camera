@@ -1546,6 +1546,61 @@ function bindEvents() {
     }
   }
 
+  /** 语音触发的修图：背景虚化 / 按方位删人 / 其余引导用户点选 */
+  async function runVoiceEdit(cmd) {
+    if (!confirmEnterEdit()) return;
+    enterEditMode();
+    await new Promise((r) => setTimeout(r, 260));
+
+    const imageB64 = currentFrameB64();
+    const isBgBlur = cmd.op === "blur" || cmd.target === "background" || cmd.target === "bg";
+
+    try {
+      let res;
+      if (isBgBlur) {
+        setEditHint("正在虚化背景…");
+        res = await postJSON("/blur_bg", { image: imageB64 });
+        if (res && res.ok && res.image) {
+          applyEditedImage(res.image);
+          currentEditResult = res.image;
+          setEditHint(EDIT_BANNER);
+          addLog?.(`背景虚化完成 ${res.elapsed_ms}ms`, "ok");
+          return;
+        }
+      } else if (cmd.target === "person") {
+        setEditHint("正在处理人物…");
+        res = await postJSON("/edit_auto", {
+          image: imageB64,
+          target: "person",
+          position: cmd.position || "auto",
+          scope: "background",
+          conf: 0.35,
+        });
+        if (res && res.ok && res.image) {
+          applyEditedImage(res.image);
+          currentEditResult = res.image;
+          setEditHint(EDIT_BANNER);
+          addLog?.(`人物处理完成 ${res.elapsed_ms}ms`, "ok");
+          return;
+        }
+        if (res && res.message) {
+          setEditHint(res.message);
+          showToast(res.message);
+          return;
+        }
+      }
+
+      // 其他目标（水杯、瓶子等）YOLO 不保证认得出，交给用户点
+      const tip = "没认出具体位置，请点一下或圈一下要处理的地方";
+      setEditHint(tip);
+      showToast(tip);
+      addLog?.(`语音修图未定位：${JSON.stringify(cmd)}`, "warn");
+    } catch (err) {
+      setEditHint("处理失败：" + (err && err.message ? err.message : "网络问题"));
+      addLog?.("语音修图失败：" + (err && err.message), "warn");
+    }
+  }
+
   function executeRemoteCommand(cmd) {
     if (cmd.type === "param") {
       return applyParamDelta(cmd.target, cmd.delta);
@@ -1556,10 +1611,10 @@ function bindEvents() {
     if (cmd.type === "undo") return applyUndo();
     if (cmd.type === "reset") return applyReset();
     if (cmd.type === "edit") {
-      // 修图能力还没接（需要 SAM2 + Flux），先如实告知
-      showToast("修图功能开发中：已识别为「" + (cmd.op === "remove" ? "去除" : "调整") + "」");
-      addLog?.(`收到编辑指令，但 {} 尚未接入：${JSON.stringify(cmd)}`, "warn");
-      return false;
+      // 语音修图：和点选/圈选共用同一套流程——
+      // 先确认进入编辑（画面会暂停），再执行，最后同样靠点 ✎ 决定是否保留
+      runVoiceEdit(cmd);
+      return true;
     }
     return false;
   }
