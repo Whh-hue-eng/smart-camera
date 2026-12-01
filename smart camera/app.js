@@ -1653,12 +1653,12 @@ function bindEvents() {
           op: "remove",
           conf: 0.25,
         });
-        // 顺序：先给用户看红色选中区域 → 问是否继续 → 面积超阈值再问虚化
+        // 顺序：先给用户看红色选中区域 → 无条件问是否继续 → 面积超阈值再问虚化
         if (res && res.preview) {
           applyEditedImage(res.preview);
           await new Promise((r) => setTimeout(r, 420));
         }
-        if (res && res.ok && res.image) {
+        if (res && res.preview) {
           const goOn = window.confirm(
             `红色这块是要处理的区域（「${cmd.target}」）。\n\n确定 = 继续处理\n取消 = 重新选`
           );
@@ -1669,14 +1669,6 @@ function bindEvents() {
           }
         }
         if (res && res.need_choice) {
-          const goOn = window.confirm(
-            `红色这块是要处理的区域（「${cmd.target}」）。\n\n确定 = 继续处理\n取消 = 重新选`
-          );
-          if (!goOn) {
-            applyEditedImage(editSnapshot);
-            setEditHint(EDIT_BANNER);
-            return;
-          }
           const useBlur = window.confirm(
             (res.message || "这块面积较大。") +
             "\n\n直接 P 掉效果通常不好。\n确定 = 改用虚化\n取消 = 仍然 P 掉"
