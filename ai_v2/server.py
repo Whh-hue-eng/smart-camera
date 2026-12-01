@@ -301,8 +301,13 @@ def do_edit_auto(req: EditAutoRequest):
 
         ratio = float(mask.mean())
         if ratio > 0.08 and not req.force:
+            # 也要给预览图：用户得先看到「选中了哪块」，才好判断要不要继续
+            prev_img = img.astype(np.float32)
+            prev_img[mask] = prev_img[mask] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
             return EditAutoResponse(
                 ok=False,
+                preview=_arr_to_b64(np.clip(prev_img, 0, 255).astype(np.uint8), "JPEG", 85),
+                mask=_mask_to_b64(mask),
                 elapsed_ms=int((time.time() - t0) * 1000),
                 detected=all_dets,
                 kept_main=pick,
