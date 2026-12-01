@@ -230,6 +230,7 @@ class EditAutoRequest(BaseModel):
     strength: float = Field(1.0, description="背景虚化强度")
     dilate: int = Field(16, description="掩码外扩像素，用来吃掉物体边缘的半透明带和阴影")
     position: str = Field("auto", description="left/right/center/back/front/auto。指定了方位就删那一个，不指定则突出主体")
+    force: bool = Field(False, description="面积超阈值时仍然坚持执行，不再返回 need_choice")
 
 
 class EditAutoResponse(BaseModel):
@@ -270,6 +271,65 @@ def do_edit_auto(req: EditAutoRequest):
         )
 
     all_dets = detect.detect(img, conf=req.conf)
+
+    # 指定了具体类别（瓶子、水杯、椅子…）：找到该类别的实例，走删除
+    if req.target not in ("person", "background", "bg"):
+        hits = [d for d in all_dets if d["cls"] == req.target]
+        if not hits:
+            seen = "、".join(sorted({d["cls"] for d in all_dets})) or "无"
+            return EditAutoResponse(
+                ok=False,
+                elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets,
+                message=f"画面里没有检测到「{req.target}」。当前能识别的有：{seen}",
+            )
+
+        pick = max(hits, key=lambda d: d["area_ratio"])
+        try:
+            mask = segment.segment_in_box(img, pick["box"])
+        except Exception:
+            LOGGER.exception("分割失败")
+            return EditAutoResponse(
+                ok=False, elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets, message="分割失败",
+            )
+
+        ratio = float(mask.mean())
+        if ratio > 0.08 and not req.force:
+            return EditAutoResponse(
+                ok=False,
+                elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets,
+                kept_main=pick,
+                need_choice=True,
+                mask_ratio=round(ratio, 4),
+                message=f"「{req.target}」占画面 {ratio*100:.0f}%，直接去掉可能不自然，改成虚化？",
+            )
+
+        actual = "blur" if (ratio > 0.08 and req.force and req.op == "blur") else "remove"
+        try:
+            out = inpaint.run(img, mask, actual, req.description, dilate=req.dilate)
+        except Exception:
+            LOGGER.exception("处理失败")
+            return EditAutoResponse(
+                ok=False, elapsed_ms=int((time.time() - t0) * 1000),
+                detected=all_dets, message="重绘失败",
+            )
+
+        prev = img.astype(np.float32)
+        prev[mask] = prev[mask] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
+        elapsed = int((time.time() - t0) * 1000)
+        LOGGER.info("类别删除 | %s | 面积 %.1f%% | %d ms", req.target, 100 * ratio, elapsed)
+        return EditAutoResponse(
+            ok=True,
+            image=_arr_to_b64(np.array(out), "JPEG", 92),
+            mask=_mask_to_b64(mask),
+            preview=_arr_to_b64(np.clip(prev, 0, 255).astype(np.uint8), "JPEG", 85),
+            detected=all_dets,
+            removed_count=1,
+            elapsed_ms=elapsed,
+            message=f"已处理「{req.target}」（占画面 {ratio*100:.0f}%）",
+        )
 
     # 用户说了方位：「把左边那个人 P 掉」——就删那一个，不替他判断谁是主体
     if req.position and req.position != "auto":

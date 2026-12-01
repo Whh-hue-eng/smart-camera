@@ -1600,6 +1600,42 @@ function bindEvents() {
         return;
       }
 
+      // 具体类别（瓶子、水杯、椅子…）：让后端按类别去找
+      if (cmd.target && cmd.target !== "person") {
+        setEditHint(`正在找「${cmd.target}」…`);
+        res = await postJSON("/edit_auto", {
+          image: imageB64,
+          target: cmd.target,
+          op: "remove",
+          conf: 0.25,
+        });
+        if (res && res.need_choice) {
+          const useBlur = window.confirm(
+            (res.message || "这块面积较大，填起来可能不自然。") +
+            "\n\n点「确定」用虚化，点「取消」仍然去掉"
+          );
+          res = await postJSON("/edit_auto", {
+            image: imageB64,
+            target: cmd.target,
+            op: useBlur ? "blur" : "remove",
+            force: true,
+            conf: 0.25,
+          });
+        }
+        if (res && res.ok && res.image) {
+          applyEditedImage(res.image);
+          currentEditResult = res.image;
+          setEditHint(EDIT_BANNER);
+          showToast(res.message || "处理完成");
+          return;
+        }
+        if (res && res.message) {
+          setEditHint(res.message);
+          showToast(res.message);
+          return;
+        }
+      }
+
       // 其他目标（水杯、瓶子等）YOLO 不保证认得出，交给用户点
       const tip = "没认出具体位置，请点一下或圈一下要处理的地方";
       setEditHint(tip);
