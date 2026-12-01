@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import detect, enhance, inpaint, intent, lama, runtime, segment
+from . import asr, detect, enhance, inpaint, intent, lama, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -500,6 +500,49 @@ def do_enhance(req: EnhanceRequest):
         )
 
 
+class AsrRequest(BaseModel):
+    audio: str = Field(..., description="base64 音频（webm/wav/mp3/m4a 均可）")
+
+
+class AsrResponse(BaseModel):
+    ok: bool
+    text: str = ""
+    language: str = ""
+    duration: float = 0.0
+    elapsed: float = 0.0
+    message: str = ""
+
+
+@app.post("/asr", response_model=AsrResponse)
+def do_asr(req: AsrRequest):
+    """录音转文字。国产安卓浏览器没有语音识别时，走这条路。"""
+    try:
+        raw = base64.b64decode(req.audio.split(",")[-1])
+    except Exception:
+        return AsrResponse(ok=False, message="音频解码失败")
+
+    # 10MB 约等于 5 分钟 webm，超过就没必要了
+    if len(raw) > 10 * 1024 * 1024:
+        return AsrResponse(ok=False, message="音频太长（上限 10MB）")
+
+    if len(raw) < 800:
+        return AsrResponse(ok=False, message="音频太短，没录到声音")
+
+    try:
+        result = asr.transcribe(raw)
+    except Exception as exc:
+        LOGGER.exception("语音识别失败")
+        return AsrResponse(ok=False, message=f"{type(exc).__name__}: {exc}")
+
+    if not result["text"]:
+        return AsrResponse(
+            ok=False, duration=result["duration"], elapsed=result["elapsed"],
+            message="没听清，再说一遍？",
+        )
+
+    return AsrResponse(ok=True, **result)
+
+
 @app.get("/models")
 def models_status():
     return {
@@ -509,6 +552,7 @@ def models_status():
         "detect": detect.info(),
         "lama": lama.info(),
         "enhance": enhance.info(),
+        "asr": asr.info(),
     }
 
 
