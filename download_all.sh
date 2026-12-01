@@ -29,6 +29,17 @@ fetch "SAM2-hiera-large"  "facebook/sam2-hiera-large"                   "sam2-hi
 # ④ 生成：17 GB
 fetch "SDXL-Inpaint"      "AI-ModelScope/stable-diffusion-xl-1.0-inpainting-0.1" "sdxl-inpaint"
 
+# ③' 检测：6 MB（ultralytics 默认会下到当前目录，这里固定到 models 下便于统一管理）
+if [ ! -f "$TARGET/yolov8n.pt" ]; then
+  echo "[下载] YOLOv8n"
+  curl -sL -o "$TARGET/yolov8n.pt" \
+    "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.pt" \
+    && echo "      完成 $(du -h "$TARGET/yolov8n.pt" | cut -f1)" \
+    || echo "      失败：YOLOv8n"
+else
+  echo "[跳过] YOLOv8n 已存在"
+fi
+
 # ⑤ 超分：64 MB
 if [ ! -f "$TARGET/RealESRGAN_x4plus.pth" ]; then
   echo "[下载] Real-ESRGAN x4plus"
