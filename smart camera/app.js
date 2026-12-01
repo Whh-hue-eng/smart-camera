@@ -1590,6 +1590,16 @@ function bindEvents() {
         }
       }
 
+      // 生成类（加东西）：记下要加什么，等用户点位置
+      if (cmd.op === "add" || cmd.op === "replace") {
+        pendingEdit = { op: cmd.op, description: cmd.description || cmd.target || "object" };
+        const tip = `点一下要把「${cmd.description || cmd.target || "它"}」加在哪`;
+        setEditHint(tip);
+        showToast(tip);
+        addLog?.(`待添加：${pendingEdit.description}`, "ok");
+        return;
+      }
+
       // 其他目标（水杯、瓶子等）YOLO 不保证认得出，交给用户点
       const tip = "没认出具体位置，请点一下或圈一下要处理的地方";
       setEditHint(tip);
@@ -1704,6 +1714,7 @@ function bindEvents() {
   let editIntroShown = false; // 首次进入才弹完整说明，之后只显示横幅
   let currentEditResult = null; // 本次编辑的最新结果，退出时问用户是否保留
   let prevSourceMode = null;    // 进入编辑前的画面来源，退出时恢复
+  let pendingEdit = null;       // {op, description}：语音说要「加东西」时暂存，等用户点位置
 
   // 所有会改动画面的操作（点选、画圈、语音 P 图）共用这一句提示
   const EDIT_BANNER = "画面已暂停 · 点一下或画个圈 · 再点 ✎ 退出";
@@ -1797,6 +1808,7 @@ function bindEvents() {
   }
 
   function exitEditMode() {
+    pendingEdit = null;
     editLayer.setAttribute("hidden", "");
     editLayer.classList.remove("busy");
     // 关键：把画面从冻结的静态图切回实时，否则用户看到的是「卡住不动的图」
@@ -1961,7 +1973,51 @@ function bindEvents() {
         return;
       }
 
-      // 没拖动 → 当作点击，走 SAM2 点选
+      // 没拖动 → 当作点击
+      // 若语音说过「加个什么东西」，这里用点周围一个圆当掩码，走 add；
+      // 否则交给 SAM2 分割那个物体，走 remove
+      if (pendingEdit) {
+        const px = (evt.clientX - rect.left) / rect.width * drawCanvas.width;
+        const py = (evt.clientY - rect.top) / rect.height * drawCanvas.height;
+        const r = Math.max(48, drawCanvas.width * 0.06);
+        dctx.beginPath();
+        dctx.arc(px, py, r, 0, Math.PI * 2);
+        dctx.fillStyle = "rgba(255,70,70,0.72)";
+        dctx.fill();
+        const maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
+        const job = pendingEdit;
+        pendingEdit = null;
+        dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+
+        editBusy = true;
+        editLayer.classList.add("busy");
+        setEditHint(`正在生成「${job.description}」…`);
+        try {
+          const imageB64 = currentFrameB64();
+          const res = await postJSON("/edit", {
+            image: imageB64,
+            mask: maskB64,
+            op: job.op,
+            description: job.description,
+            dilate: 0,
+          });
+          if (res.ok && res.image) {
+            applyEditedImage(res.image);
+            currentEditResult = res.image;
+            setEditHint(EDIT_BANNER);
+            addLog?.(`生成完成 ${res.elapsed_ms}ms`, "ok");
+          } else {
+            setEditHint("生成失败：" + (res.message || "未知"));
+          }
+        } catch (err) {
+          setEditHint("生成失败：" + (err && err.message ? err.message : "网络问题"));
+        } finally {
+          editBusy = false;
+          editLayer.classList.remove("busy");
+        }
+        return;
+      }
+
       dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
       dctx.beginPath();
       if (drawActions) drawActions.setAttribute("hidden", "");
