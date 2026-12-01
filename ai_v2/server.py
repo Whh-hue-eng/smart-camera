@@ -280,13 +280,13 @@ def do_edit_auto(req: EditAutoRequest):
                 LOGGER.warning("GroundingDINO 不可用：%s", exc)
 
         if not hits:
-            seen = "、".join(sorted({d["cls"] for d in all_dets})) or "无"
+            # 不再罗列「当前能识别的有 xxx」——用户会误以为系统只能识别那几类。
+            # 实际上 YOLO 有 80 类、GroundingDINO 无类别限制，只是这张图没找到。
             return EditAutoResponse(
                 ok=False,
                 elapsed_ms=int((time.time() - t0) * 1000),
                 detected=all_dets,
-                message=f"画面里没有找到「{req.target}」。当前能识别的有：{seen}。"
-                        "也可以直接点一下或圈一下它",
+                message=f"这张图里没找到「{req.target}」，可以直接点一下它或圈一圈",
             )
 
         pick = max(hits, key=lambda d: d["area_ratio"])
