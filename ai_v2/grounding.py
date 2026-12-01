@@ -76,13 +76,23 @@ def detect(image_rgb: np.ndarray, text: str, box_threshold: float = 0.28, text_t
             outputs = _model(**inputs)
 
         h, w = image_rgb.shape[:2]
-        result = _processor.post_process_grounded_object_detection(
-            outputs,
-            inputs.input_ids,
-            box_threshold=box_threshold,
-            text_threshold=text_threshold,
-            target_sizes=[(h, w)],
-        )[0]
+        # transformers 4.5x 把这个参数从 box_threshold 改名为 threshold，
+        # 传旧名字会直接 TypeError，导致 GroundingDINO 每次都静默失败。
+        try:
+            result = _processor.post_process_grounded_object_detection(
+                outputs, inputs.input_ids,
+                threshold=box_threshold,
+                text_threshold=text_threshold,
+                target_sizes=[(h, w)],
+            )[0]
+        except TypeError:
+            # 老版本仍用 box_threshold
+            result = _processor.post_process_grounded_object_detection(
+                outputs, inputs.input_ids,
+                box_threshold=box_threshold,
+                text_threshold=text_threshold,
+                target_sizes=[(h, w)],
+            )[0]
 
     dets = []
     for box, score, label in zip(result["boxes"], result["scores"], result["labels"]):
