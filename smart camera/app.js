@@ -1636,6 +1636,7 @@ function bindEvents() {
   let editSnapshot = null;   // 编辑前的原图，用于撤销
   let editIntroShown = false; // 首次进入才弹完整说明，之后只显示横幅
   let currentEditResult = null; // 本次编辑的最新结果，退出时问用户是否保留
+  let prevSourceMode = null;    // 进入编辑前的画面来源，退出时恢复
 
   // 所有会改动画面的操作（点选、画圈、语音 P 图）共用这一句提示
   const EDIT_BANNER = "画面已暂停 · 点一下或画个圈 · 再点 ✎ 退出";
@@ -1714,6 +1715,7 @@ function bindEvents() {
     if (!rawCanvas.width) { showToast("先让画面有内容"); return; }
     if (!confirmEnterEdit()) return;
     // 冻结当前帧，后续都在这一帧上改
+    prevSourceMode = state.sourceMode;
     editSnapshot = rawCanvas.toDataURL("image/jpeg", 0.92);
     const img = new Image();
     img.onload = () => {
@@ -1730,6 +1732,9 @@ function bindEvents() {
   function exitEditMode() {
     editLayer.setAttribute("hidden", "");
     editLayer.classList.remove("busy");
+    // 关键：把画面从冻结的静态图切回实时，否则用户看到的是「卡住不动的图」
+    state.staticImage = null;
+    state.sourceMode = prevSourceMode || "camera";
   }
 
   function leaveEditMode() {
@@ -1992,7 +1997,14 @@ function bindEvents() {
       cmdMicBtn.classList.add("listening", "recording");
       setCmdHint("● 正在录音…说完再点一次", "#ff8080");
     } catch (err) {
-      setCmdHint("拿不到麦克风权限：" + (err && err.name ? err.name : "未知"), "#ffd479");
+      const name = err && err.name ? err.name : "未知";
+      const msg = name === "NotAllowedError"
+        ? "麦克风权限被拒绝。请在浏览器设置里允许本站使用麦克风。"
+        : name === "NotFoundError"
+          ? "没有找到麦克风设备。"
+          : "启动录音失败：" + name;
+      setCmdHint(msg, "#ffd479");
+      window.alert(msg);
     }
   }
 
@@ -2064,6 +2076,12 @@ function bindEvents() {
       }
       // 浏览器自带识别优先：快、免费、不上传音频
       if (!SR) {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          const tip = "这个浏览器不支持录音。请用 Chrome / 夸克，并确保地址是 https:// 开头。";
+          setCmdHint(tip, "#ffd479");
+          window.alert(tip);
+          return;
+        }
         if (recording) await stopBackendRecording();
         else await startBackendRecording();
         return;
