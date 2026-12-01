@@ -1873,12 +1873,13 @@ function bindEvents() {
       downAt = Date.now();
       dctx.beginPath();
       dctx.moveTo(p.x, p.y);
-      dctx.strokeStyle = "rgba(255,70,70,0.82)";
-      // 笔迹要足够粗：用户圈的是「一片区域」，不是描一个物体的边。
-      // 细线会让掩码面积远小于实际圈住的面积，导致 8% 规则判断失真。
-      dctx.lineWidth = Math.max(46, drawCanvas.width * 0.045);
+      dctx.strokeStyle = "rgba(255,70,70,0.7)";
+      dctx.fillStyle = "rgba(255,70,70,0.32)";
+      dctx.lineWidth = Math.max(6, drawCanvas.width * 0.006);  // 细边，靠填充覆盖
       dctx.lineCap = "round";
       dctx.lineJoin = "round";
+      // 每笔开始前保存路径，松手时一次性填充闭合区域
+      dctx.beginPath();
       evt.preventDefault();
     });
 
@@ -1897,15 +1898,18 @@ function bindEvents() {
       drawing = false;
       evt.preventDefault();
 
-      // 拖动了 → 进入圈选模式，等用户点「应用」
+      // 拖动了 → 闭合路径后填充，圈住的整片区域都算掩码
       if (moved && strokePoints > 3) {
+        dctx.closePath();
+        dctx.fill();
         if (drawActions) drawActions.removeAttribute("hidden");
-        setEditHint("松手后点「应用」处理这块，或「清空」重画");
+        setEditHint("松手后点「应用」处理圈住的区域，或「清空」重画");
         return;
       }
 
       // 没拖动 → 当作点击，走 SAM2 点选
       dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      dctx.beginPath();
       if (drawActions) drawActions.setAttribute("hidden", "");
 
       const rect = drawCanvas.getBoundingClientRect();
