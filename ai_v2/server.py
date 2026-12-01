@@ -263,13 +263,6 @@ def do_edit_auto(req: EditAutoRequest):
     img = _b64_to_rgb(req.image)
     h, w = img.shape[:2]
 
-    if req.target != "person":
-        return EditAutoResponse(
-            ok=False,
-            elapsed_ms=int((time.time() - t0) * 1000),
-            message="目前只支持 person（人物），其他物体请用 /edit 点选",
-        )
-
     all_dets = detect.detect(img, conf=req.conf)
 
     # 指定了具体类别（瓶子、水杯、椅子…）：找到该类别的实例，走删除
