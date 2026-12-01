@@ -37,9 +37,12 @@ def _load():
         import torch
         from transformers import AutoModelForZeroShotObjectDetection, AutoProcessor
 
-        source = str(_MODEL_DIR) if _MODEL_DIR.exists() else _MODEL_ID
-        _processor = AutoProcessor.from_pretrained(source)
-        _model = AutoModelForZeroShotObjectDetection.from_pretrained(source)
+        # 本地目录是平坦结构（curl 下的），直接读，不联网。
+        # local_files_only 能避开 huggingface_hub 的 httpcore 兼容问题。
+        local = _MODEL_DIR.exists() and (_MODEL_DIR / "model.safetensors").exists()
+        source = str(_MODEL_DIR) if local else _MODEL_ID
+        _processor = AutoProcessor.from_pretrained(source, local_files_only=local)
+        _model = AutoModelForZeroShotObjectDetection.from_pretrained(source, local_files_only=local)
         _model.to("cuda").eval()
         LOGGER.info("GroundingDINO 加载完成（%s）", source)
     except Exception as exc:
