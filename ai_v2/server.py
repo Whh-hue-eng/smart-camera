@@ -15,8 +15,11 @@ import threading
 import time
 
 import numpy as np
+from pathlib import Path
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 
@@ -574,3 +577,17 @@ def _startup_warmup():
         except Exception as exc:
             LOGGER.warning("SDXL 未能预热：%s", exc)
     threading.Thread(target=_run, daemon=True).start()
+
+
+# ============================================================
+# 前端静态文件：让 API 和页面同源
+# 这样手机上打开 https://xxx 就能同时访问页面和接口，
+# 不再有跨域、也不再需要单独跑一个静态服务器。
+# 必须放在所有路由之后定义，否则 "/" 会吞掉 API 请求。
+# ============================================================
+_FRONTEND_DIR = Path(__file__).resolve().parent.parent / "smart camera"
+if _FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(_FRONTEND_DIR), html=True), name="frontend")
+    LOGGER.info("前端已挂载：%s", _FRONTEND_DIR)
+else:
+    LOGGER.warning("未找到前端目录 %s，仅提供 API", _FRONTEND_DIR)
