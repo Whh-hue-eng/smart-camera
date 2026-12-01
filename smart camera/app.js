@@ -1595,13 +1595,14 @@ function bindEvents() {
   }
   const CMD_HINT_DEFAULT = "试试：太暗了 · 再亮一点 · 太黄了 · 来点日系 · 撤销";
 
-  if (cmdToggleBtn && cmdPanel) {
-    cmdToggleBtn.addEventListener("click", () => {
-      const willOpen = cmdPanel.hasAttribute("hidden");
-      if (willOpen) cmdPanel.removeAttribute("hidden");
-      else cmdPanel.setAttribute("hidden", "");
-      cmdToggleBtn.classList.toggle("active", willOpen);
-      if (willOpen) setTimeout(() => cmdInput && cmdInput.focus(), 60);
+  if (cmdToggleBtn) {
+    // 这个按钮改成语音入口：原来点它是展开输入框并 focus，
+    // 手机上会立刻顶出键盘，用户以为它是语音键，一按就弹键盘很迷惑。
+    // 现在直接触发语音，输入框仍可通过长按/其他入口打开。
+    cmdToggleBtn.addEventListener("click", (event) => {
+      event.preventDefault();
+      const mic = document.getElementById("cmdMicBtn");
+      if (mic) mic.click();
     });
   }
 
@@ -2043,8 +2044,19 @@ function bindEvents() {
     });
   }
 
-  if (cmdMicBtn) {
-    cmdMicBtn.addEventListener("click", async (event) => {
+  const dockMicBtn = document.getElementById("dockMicBtn");
+
+  // 横幅也用来显示语音状态，让用户在画面上直接看到「听到了没有」
+  function setBannerVoice(text, color) {
+    if (editLayer && !editLayer.hasAttribute("hidden")) {
+      setEditHint(text);
+    }
+    setCmdHint(text, color);
+  }
+
+  function bindMic(btn) {
+    if (!btn) return;
+    btn.addEventListener("click", async (event) => {
       // 手机上点麦克风时，如果输入框有焦点会把键盘顶出来，先把焦点收掉
       event.preventDefault();
       if (document.activeElement && document.activeElement !== cmdMicBtn) {
@@ -2100,6 +2112,10 @@ function bindEvents() {
       }
     });
   }
+
+  // 两个入口共用同一套逻辑：指令区的麦克风、dock 里的麦克风
+  bindMic(cmdMicBtn);
+  bindMic(dockMicBtn);
 
   sliderBright.addEventListener("input", () => {
     const val = parseFloat(sliderBright.value);
