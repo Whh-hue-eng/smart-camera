@@ -1585,8 +1585,11 @@ function bindEvents() {
 
         // 面积超阈值时，用弹窗问「改虚化还是仍要去掉」
         if (res && res.need_choice) {
+          const pct = res.mask_ratio ? (res.mask_ratio * 100).toFixed(0) : "?";
           const goOn = window.confirm(
-            `红色这块是要处理的区域（「${cmd.target}」）。\n\n确定 = 继续处理\n取消 = 重新选`
+            `红色这块是要处理的区域（「${cmd.target}」，占画面 ${pct}%）。\n\n` +
+            `确定 = 继续处理\n取消 = 重新选` +
+            (Number(pct) > 8 ? "\n\n（超过 8%，下一步会问你要不要改虚化）" : "")
           );
           if (!goOn) {
             applyEditedImage(editSnapshot);
@@ -1659,8 +1662,11 @@ function bindEvents() {
           await new Promise((r) => setTimeout(r, 420));
         }
         if (res && res.preview) {
+          const pct = res.mask_ratio ? (res.mask_ratio * 100).toFixed(0) : "?";
           const goOn = window.confirm(
-            `红色这块是要处理的区域（「${cmd.target}」）。\n\n确定 = 继续处理\n取消 = 重新选`
+            `红色这块是要处理的区域（「${cmd.target}」，占画面 ${pct}%）。\n\n` +
+            `确定 = 继续处理\n取消 = 重新选` +
+            (Number(pct) > 8 ? "\n\n（超过 8%，下一步会问你要不要改虚化）" : "")
           );
           if (!goOn) {
             applyEditedImage(editSnapshot);
