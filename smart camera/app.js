@@ -1113,10 +1113,14 @@ function bindEvents() {
       el.classList.toggle("active", el.dataset.filter === key);
     });
 
-    // 用上一次的 AI 结果立即重算，不用等下一帧（1.8 秒后才到）
-    if (state.lastAiBrightness !== null && state.lastAiSaturation !== null) {
-      applyBackendPayload(state.lastAiBrightness, state.lastAiSaturation, state.note, null);
-    }
+    // 无条件重算：没有 AI 结果时，用当前参数当基准（滤镜本身带着 b/c/s/t/v 五个值，
+    // 不依赖 AI）。原来只在 lastAiBrightness 非空时才应用，导致没对话过就点滤镜毫无反应。
+    applyBackendPayload(
+      state.lastAiBrightness !== null ? state.lastAiBrightness : state.targetBrightness,
+      state.lastAiSaturation !== null ? state.lastAiSaturation : state.targetSaturation,
+      state.note,
+      null
+    );
     showToast(`滤镜：${FILTERS[key].label}`);
   });
 
@@ -1292,6 +1296,7 @@ function bindEvents() {
     saturation:  { key: "targetSaturation",  label: "色彩", step: 0.30, min: 0.0,  max: 2.0 },
     temperature: { key: "targetTemperature", label: "暖度", step: 0.25, min: -1.0, max: 1.0 },
     contrast:    { key: "targetContrast",    label: "对比", step: 0.20, min: 0.5,  max: 1.8 },
+    vignette:    { key: "targetVignette",    label: "暗角", step: 0.15, min: 0.0,  max: 1.0 },
   };
 
   function refreshTuneButtons() {
