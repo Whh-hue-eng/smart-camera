@@ -1634,9 +1634,10 @@ function bindEvents() {
   let editBusy = false;
   let editSnapshot = null;   // 编辑前的原图，用于撤销
   let editIntroShown = false; // 首次进入才弹完整说明，之后只显示横幅
+  let currentEditResult = null; // 本次编辑的最新结果，退出时问用户是否保留
 
   // 所有会改动画面的操作（点选、画圈、语音 P 图）共用这一句提示
-  const EDIT_BANNER = "画面已暂停 · 可点选或画圈修改 · 右上角返回实时";
+  const EDIT_BANNER = "画面已暂停 · 点一下或画个圈 · 再点 ✎ 退出";
 
   async function postJSON(path, body) {
     const resp = await fetch(API_BASE + path, {
@@ -1730,11 +1731,35 @@ function bindEvents() {
     editLayer.classList.remove("busy");
   }
 
+  function leaveEditMode() {
+    // 有改过 → 问要不要留这张；没改过 → 直接退出
+    if (currentEditResult) {
+      const keep = window.confirm(
+        "要保留这张修改后的图吗？\n\n" +
+        "确定 = 保存并结束\n" +
+        "取消 = 返回实时，这张作废"
+      );
+      if (keep) {
+        saveToAlbum(currentEditResult);
+        showToast("已保存到相册");
+        currentEditResult = null;
+        exitEditMode();
+        return;
+      }
+      // 不保留：丢弃结果，回到实时
+      currentEditResult = null;
+      exitEditMode();
+      showToast("已返回实时预览");
+      return;
+    }
+    exitEditMode();
+  }
+
   if (editBtn) {
     editBtn.addEventListener("click", () => {
       const open = editLayer.hasAttribute("hidden");
       if (open) enterEditMode();
-      else exitEditMode();
+      else leaveEditMode();
     });
   }
 
@@ -1904,9 +1929,8 @@ function bindEvents() {
         if (!res.ok || !res.image) throw new Error("处理失败");
 
         applyEditedImage(res.image);
-        saveToAlbum(res.image);
-        showToast("已存入相册");
-        setEditHint(`${EDIT_BANNER}（点选 ${(seg.area_ratio * 100).toFixed(0)}%）`);
+        currentEditResult = res.image;
+        setEditHint(EDIT_BANNER);
       } catch (err) {
         setEditHint("失败了：" + (err && err.message ? err.message : "未知错误"));
         addLog?.("编辑失败：" + (err && err.message), "warn");
@@ -1964,8 +1988,8 @@ function bindEvents() {
       mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) audioChunks.push(e.data); };
       mediaRecorder.start();
       recording = true;
-      cmdMicBtn.classList.add("listening");
-      setCmdHint("正在录音…说完再点一次", "#8fe3b0");
+      cmdMicBtn.classList.add("listening", "recording");
+      setCmdHint("● 正在录音…说完再点一次", "#ff8080");
     } catch (err) {
       setCmdHint("拿不到麦克风权限：" + (err && err.name ? err.name : "未知"), "#ffd479");
     }
@@ -1977,8 +2001,9 @@ function bindEvents() {
 
       mediaRecorder.onstop = async () => {
         recording = false;
-        cmdMicBtn.classList.remove("listening");
-        setCmdHint("正在识别…", "#8fe3b0");
+        cmdMicBtn.classList.remove("listening", "recording");
+        cmdMicBtn.classList.add("recognizing");
+        setCmdHint("正在识别…", "#ffd479");
         try {
           const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
           // 太小说明基本没录到声音
@@ -1995,7 +2020,9 @@ function bindEvents() {
           const data = await postJSON("/asr", { audio: b64 });
           if (data.ok && data.text) {
             if (cmdInput) cmdInput.value = data.text;
-            setCmdHint(`听到：${data.text}`, "#8fe3b0");
+            cmdMicBtn.classList.add("success");
+            setTimeout(() => cmdMicBtn.classList.remove("success"), 900);
+            setCmdHint(`✓ 听到：${data.text}`, "#8fe3b0");
             runCommand(data.text);
             resolve(data.text);
           } else {
@@ -2006,6 +2033,7 @@ function bindEvents() {
           setCmdHint("识别失败：" + (err && err.message ? err.message : "网络问题"), "#ffd479");
           resolve(null);
         } finally {
+          cmdMicBtn.classList.remove("recognizing");
           if (mediaRecorder && mediaRecorder.stream) {
             mediaRecorder.stream.getTracks().forEach((t) => t.stop());
           }
@@ -2016,7 +2044,12 @@ function bindEvents() {
   }
 
   if (cmdMicBtn) {
-    cmdMicBtn.addEventListener("click", async () => {
+    cmdMicBtn.addEventListener("click", async (event) => {
+      // 手机上点麦克风时，如果输入框有焦点会把键盘顶出来，先把焦点收掉
+      event.preventDefault();
+      if (document.activeElement && document.activeElement !== cmdMicBtn) {
+        document.activeElement.blur();
+      }
       // 浏览器自带识别优先：快、免费、不上传音频
       if (!SR) {
         if (recording) await stopBackendRecording();
