@@ -10,13 +10,14 @@
 import base64
 import io
 import json
+import os
 import sys
 import urllib.request
 from pathlib import Path
 
 from PIL import Image
 
-API = "http://127.0.0.1:8000"
+API = os.getenv("CAMERA_API", "http://127.0.0.1:6006")
 
 
 def _post(path, payload):

@@ -13,6 +13,7 @@ x / y 是归一化坐标（0~1），默认取画面中心。
 import base64
 import io
 import json
+import os
 import sys
 import time
 import urllib.request
@@ -20,7 +21,7 @@ from pathlib import Path
 
 from PIL import Image
 
-API = "http://127.0.0.1:8000"
+API = os.getenv("CAMERA_API", "http://127.0.0.1:6006")
 
 
 def _post(path: str, payload: dict) -> dict:
