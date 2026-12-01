@@ -1633,6 +1633,10 @@ function bindEvents() {
   const editBtn = document.getElementById("editBtn");
   let editBusy = false;
   let editSnapshot = null;   // 编辑前的原图，用于撤销
+  let editIntroShown = false; // 首次进入才弹完整说明，之后只显示横幅
+
+  // 所有会改动画面的操作（点选、画圈、语音 P 图）共用这一句提示
+  const EDIT_BANNER = "画面已暂停 · 可点选或画圈修改 · 右上角返回实时";
 
   async function postJSON(path, body) {
     const resp = await fetch(API_BASE + path, {
@@ -1664,8 +1668,28 @@ function bindEvents() {
     if (editHint) editHint.textContent = text;
   }
 
+  /**
+   * 进入编辑模式前的统一提示。
+   * 会改变画面的操作（点选、画圈、语音 P 图）都要先过这一关，
+   * 让用户知道「接下来画面会停住，而且回不到实时」，避免他以为卡了。
+   * 只在第一次弹完整说明，之后不再打扰。
+   */
+  function confirmEnterEdit() {
+    if (editIntroShown) return true;
+    const ok = window.confirm(
+      "即将暂停画面，进入编辑模式\n\n" +
+      "· 建议先把亮度、滤镜、姿势调好\n" +
+      "· 编辑后的画面无法回到实时预览\n" +
+      "· 每次修改会自动存进相册\n\n" +
+      "继续吗？"
+    );
+    if (ok) editIntroShown = true;
+    return ok;
+  }
+
   function enterEditMode() {
     if (!rawCanvas.width) { showToast("先让画面有内容"); return; }
+    if (!confirmEnterEdit()) return;
     // 冻结当前帧，后续都在这一帧上改
     editSnapshot = rawCanvas.toDataURL("image/jpeg", 0.92);
     const img = new Image();
@@ -1674,7 +1698,7 @@ function bindEvents() {
       state.sourceMode = "upload";
       state.needsStaticRedraw = true;
       editLayer.removeAttribute("hidden");
-      setEditHint("点一下要去掉的东西");
+      setEditHint(EDIT_BANNER);
     };
     img.src = editSnapshot;
   }
@@ -1742,7 +1766,7 @@ function bindEvents() {
 
         applyEditedImage(res.image);
         showToast(res.advice || "处理完成，可点撤销还原");
-        setEditHint(`完成（${res.elapsed_ms}ms）· 继续点其它地方，或点 ✎ 退出`);
+        setEditHint(`${EDIT_BANNER}（已完成 ${res.elapsed_ms}ms）`);
         addLog?.(`编辑完成 ${res.elapsed_ms}ms 面积 ${(seg.area_ratio * 100).toFixed(0)}%`, "ok");
       } catch (err) {
         setEditHint("失败了：" + (err && err.message ? err.message : "未知错误"));

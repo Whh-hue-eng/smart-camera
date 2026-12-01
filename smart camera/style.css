@@ -2212,16 +2212,17 @@ body.clean .topbar .brand { opacity: 0.78; }
 
 .edit-hint {
   position: absolute;
-  top: 14px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: rgba(0, 0, 0, 0.74);
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  background: rgba(0, 0, 0, 0.82);
   color: #fff;
-  font-size: 12px;
-  line-height: 1.4;
-  padding: 7px 15px;
-  border-radius: 15px;
-  white-space: nowrap;
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 9px 14px;
+  border-radius: 12px;
+  text-align: center;
   pointer-events: none;
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  border-left: 3px solid #8fe3b0;
 }
