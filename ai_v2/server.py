@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import asr, detect, enhance, inpaint, intent, lama, runtime, segment
+from . import asr, detect, enhance, grounding, inpaint, intent, lama, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -275,13 +275,25 @@ def do_edit_auto(req: EditAutoRequest):
     # 指定了具体类别（瓶子、水杯、椅子…）：找到该类别的实例，走删除
     if req.target not in ("person", "background", "bg"):
         hits = [d for d in all_dets if d["cls"] == req.target]
+
+        # YOLO 只有 COCO 那 80 类，认不出「衣架」「口红」这类东西。
+        # fallback 到 GroundingDINO：拿用户原话当查询词，开放词表搜索。
+        if not hits:
+            try:
+                hits = grounding.detect(img, req.target)
+                if hits:
+                    LOGGER.info("YOLO 未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
+            except Exception as exc:
+                LOGGER.warning("GroundingDINO 不可用：%s", exc)
+
         if not hits:
             seen = "、".join(sorted({d["cls"] for d in all_dets})) or "无"
             return EditAutoResponse(
                 ok=False,
                 elapsed_ms=int((time.time() - t0) * 1000),
                 detected=all_dets,
-                message=f"画面里没有检测到「{req.target}」。当前能识别的有：{seen}",
+                message=f"画面里没有找到「{req.target}」。当前能识别的有：{seen}。"
+                        "也可以直接点一下或圈一下它",
             )
 
         pick = max(hits, key=lambda d: d["area_ratio"])
@@ -622,6 +634,7 @@ def models_status():
         "lama": lama.info(),
         "enhance": enhance.info(),
         "asr": asr.info(),
+        "grounding": grounding.info(),
     }
 
 
