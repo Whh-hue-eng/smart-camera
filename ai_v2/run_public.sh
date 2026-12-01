@@ -29,9 +29,7 @@ echo "[2/3] 检查 cloudflared…"
 if ! command -v cloudflared > /dev/null 2>&1; then
   if [ ! -f ./cloudflared ]; then
     echo "      首次使用，正在下载 cloudflared（约 40MB）…"
-    curl -sL -o cloudflared \\
-      "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" \\
-      && chmod +x cloudflared
+    curl -sL -o cloudflared "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" && chmod +x cloudflared
   fi
   CF=./cloudflared
 else
