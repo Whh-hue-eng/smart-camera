@@ -48,21 +48,30 @@ def main():
         print(f"图片不存在：{src}")
         return 1
     scope = sys.argv[2] if len(sys.argv) > 2 else "background"
+    # 第三个参数：类别。person / bottle / cup / hanger / chair …
+    # YOLO 认不出时后端会自动回退到 GroundingDINO
     arg3 = sys.argv[3] if len(sys.argv) > 3 else ""
+    NON_POSITION = arg3 and arg3 not in ("left", "right", "center", "back", "front", "auto")
     POSITIONS = ("left", "right", "center", "back", "front", "auto")
-    position = arg3 if arg3 in POSITIONS else "auto"
-    limit = int(arg3) if arg3.isdigit() else 0
+    if NON_POSITION:
+        target = arg3
+        position = "auto"
+        limit = 0
+    else:
+        target = "person"
+        position = arg3 if arg3 in POSITIONS else "auto"
+        limit = int(arg3) if arg3.isdigit() else 0
 
     img = Image.open(src).convert("RGB")
     if max(img.size) > 1280:
         sc = 1280 / max(img.size)
         img = img.resize((int(img.width * sc), int(img.height * sc)), Image.LANCZOS)
-    print(f"输入：{src.name}  {img.size[0]}x{img.size[1]}  方位={position}")
+    print(f"输入：{src.name}  {img.size[0]}x{img.size[1]}  类别={target}  方位={position}")
 
     res = _post("/edit_auto", {
         "image": _b64(img),
         "op": "remove",
-        "target": "person",
+        "target": target,
         "scope": scope,
         "limit": limit,
         "position": position,
