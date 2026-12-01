@@ -1867,7 +1867,9 @@ function bindEvents() {
       dctx.beginPath();
       dctx.moveTo(p.x, p.y);
       dctx.strokeStyle = "rgba(255,70,70,0.82)";
-      dctx.lineWidth = Math.max(18, drawCanvas.width * 0.018);
+      // 笔迹要足够粗：用户圈的是「一片区域」，不是描一个物体的边。
+      // 细线会让掩码面积远小于实际圈住的面积，导致 8% 规则判断失真。
+      dctx.lineWidth = Math.max(46, drawCanvas.width * 0.045);
       dctx.lineCap = "round";
       dctx.lineJoin = "round";
       evt.preventDefault();
