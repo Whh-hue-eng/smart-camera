@@ -1622,7 +1622,19 @@ function bindEvents() {
             conf: 0.25,
           });
         }
+        if (res && res.preview) {
+          applyEditedImage(res.preview);
+          await new Promise((r) => setTimeout(r, 420));
+        }
         if (res && res.ok && res.image) {
+          const goOn = window.confirm(
+            `已找到并选中「${cmd.target}」。\n\n确定 = 继续处理\n取消 = 重新选`
+          );
+          if (!goOn) {
+            applyEditedImage(editSnapshot);
+            setEditHint(EDIT_BANNER);
+            return;
+          }
           applyEditedImage(res.image);
           currentEditResult = res.image;
           setEditHint(EDIT_BANNER);
@@ -1937,8 +1949,9 @@ function bindEvents() {
 
       if (res.need_choice) {
         const useBlur = window.confirm(
-          (res.advice || "这块面积较大，填起来可能不自然。") +
-          "\n\n点「确定」用虚化（更自然），点「取消」仍然去掉（可能留痕）"
+          (res.advice || "这块面积较大。") +
+          "\n\n直接 P 掉效果通常不好（容易留灰块）。\n" +
+          "确定 = 改用虚化（更自然）\n取消 = 仍然 P 掉"
         );
         setEditHint(useBlur ? "正在虚化…" : "正在去掉…");
         res = await postJSON("/edit", {
@@ -2072,7 +2085,22 @@ function bindEvents() {
         const seg = await postJSON("/segment", { image: imageB64, point: [x, y] });
         if (!seg.ok) throw new Error("没认出这里有什么");
 
-        setEditHint(`选中 ${(seg.area_ratio * 100).toFixed(0)}%，正在处理…`);
+        // 先把选中的区域显示出来（红色高亮），让用户确认选对没有
+        if (seg.preview) applyEditedImage(seg.preview);
+        await new Promise((r) => setTimeout(r, 420));
+
+        const ratioPct = (seg.area_ratio * 100).toFixed(0);
+        const goOn = window.confirm(
+          `红色这块是要处理的区域（占画面 ${ratioPct}%）\n\n` +
+          `确定 = 继续处理\n取消 = 重新选`
+        );
+        if (!goOn) {
+          applyEditedImage(editSnapshot);   // 还原成原图
+          setEditHint(EDIT_BANNER);
+          return;
+        }
+
+        setEditHint(`正在处理 ${ratioPct}% 的区域…`);
 
         let res = await postJSON("/edit", {
           image: imageB64,
@@ -2119,6 +2147,17 @@ function bindEvents() {
       if (editBusy) return;
       const maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
       if (drawActions) drawActions.setAttribute("hidden", "");
+
+      // 画布上就是用户圈的区域，先确认再执行
+      const goOn = window.confirm(
+        "红色这块是你圈的区域。\n\n确定 = 继续处理\n取消 = 重画"
+      );
+      if (!goOn) {
+        dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        setEditHint(EDIT_BANNER);
+        return;
+      }
+
       await runEditWithMask(maskB64, "圈选");
       dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
     });
