@@ -245,6 +245,33 @@ class EditAutoResponse(BaseModel):
     message: str = ""
 
 
+
+# Qwen 偶尔会输出中文名，GroundingDINO 的文本编码器对中文支持弱，
+# 这里做一层映射兜底。同时把 "object" 这类泛称也挡掉，避免拿着泛词去搜。
+_ZH2EN = {
+    "瓶子": "bottle", "瓶": "bottle", "杯子": "cup", "茶杯": "cup", "水杯": "cup",
+    "衣架": "hanger", "书": "book", "书本": "book", "椅子": "chair", "凳子": "chair",
+    "键盘": "keyboard", "手机": "cell phone", "鼠标": "mouse", "遥控器": "remote",
+    "花盆": "potted plant", "盆栽": "potted plant", "背包": "backpack", "包": "handbag",
+    "雨伞": "umbrella", "眼镜": "glasses", "台灯": "lamp", "玩具": "toy",
+    "画": "picture", "相框": "picture", "电视": "tv", "显示器": "tv",
+    "沙发": "couch", "桌子": "dining table", "电脑": "laptop", "笔记本": "laptop",
+    "香蕉": "banana", "苹果": "apple", "橘子": "orange", "食物": "food",
+}
+
+_GENERIC_TARGETS = {"object", "thing", "item", "stuff", "东西", "物体"}
+
+
+def _normalize_target(raw: str) -> str:
+    """把用户/模型给的目标名规整成 GroundingDINO 能用的英文词。"""
+    t = (raw or "").strip()
+    if not t:
+        return "person"
+    if t in _GENERIC_TARGETS:
+        # 泛称没法定位，交给调用方走「请点一下」的兜底
+        return ""
+    return _ZH2EN.get(t, t)
+
 @app.post("/edit_auto", response_model=EditAutoResponse)
 def do_edit_auto(req: EditAutoRequest):
     """不用点，只给指令：突出主体。
@@ -263,11 +290,19 @@ def do_edit_auto(req: EditAutoRequest):
     img = _b64_to_rgb(req.image)
     h, w = img.shape[:2]
 
+    target = _normalize_target(req.target)
+    if not target:
+        return EditAutoResponse(
+            ok=False,
+            elapsed_ms=int((time.time() - t0) * 1000),
+            message="不确定要处理哪个东西，请说得具体一点，或直接点一下它",
+        )
+
     all_dets = detect.detect(img, conf=req.conf)
 
     # 指定了具体类别（瓶子、水杯、椅子…）：找到该类别的实例，走删除
-    if req.target not in ("person", "background", "bg"):
-        hits = [d for d in all_dets if d["cls"] == req.target]
+    if target not in ("person", "background", "bg"):
+        hits = [d for d in all_dets if d["cls"] == target]
 
         # YOLO 只有 COCO 那 80 类，认不出「衣架」「口红」这类东西。
         # fallback 到 GroundingDINO：拿用户原话当查询词，开放词表搜索。

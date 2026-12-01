@@ -19,7 +19,7 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 {"type":"style","preset":"natural|clear|rich|soft|monochrome|highkey|cinematic|retro|cool|warm|film"}
 
 3. 编辑画面（六种能力）
-{"type":"edit","op":"remove|replace|add|blur|recolor|outpaint","target":"person|object|skin|background|auto","description":"具体内容，可空"}
+{"type":"edit","op":"remove|replace|add|blur|recolor|outpaint","target":"person|具体物体的英文名|skin|background|auto","description":"具体内容，可空"}
 
   - remove   去掉某个东西
   - replace  把某个东西换成另一个
@@ -77,6 +77,11 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 - "去掉/删掉/拿掉/消失/不见了/清掉" → op=remove
 - "换成/替换成/改成…（另一个东西）" → op=replace，description=换成的东西
 - "加一个/放一个/添一个/来一个" → op=add，description=加的东西
+- 要去掉某个具体东西时，target 必须填**该东西的英文单词**，不要用 object 这种泛称。
+  例：瓶子→bottle，杯子→cup，衣架→hanger，书→book，椅子→chair，键盘→keyboard，
+      手机→cell phone，鼠标→mouse，遥控器→remote，花盆→potted plant，背包→backpack，
+      雨伞→umbrella，眼镜→glasses，台灯→lamp，玩具→toy
+  认不出英文名时，就用简短英文描述（如 "white hanger"）
 - "虚化/模糊/背景散一点/景深" → op=blur，target=background
 - "改成…色/变成红色/白色一点" → op=recolor，description=颜色
 - "扩展/拉宽/补边/往外扩" → op=outpaint
