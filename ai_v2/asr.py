@@ -37,23 +37,18 @@ def _load():
         from faster_whisper import WhisperModel
 
         # download_root 下是 HuggingFace 的缓存格式（blobs/ + snapshots/），
-        # 不能直接喂给 WhisperModel，得先拿到 snapshots 里的真实路径。
-        # local_files_only=True 保证只读本地缓存：既避免联网，也绕过
-        # huggingface_hub 新版 httpcore 的 TypeError。
+        # 直接读 snapshots 下的目录即可。
+        # 不走 snapshot_download，原因有二：
+        #  1. 它会做完整性检查，缺 .gitattributes / README.md 这类无关文件就报错
+        #  2. 它一旦联网会触发 httpcore 与 h2 的版本冲突（process() 参数不匹配）
         source = MODEL_SIZE
         if MODEL_DIR.exists():
-            try:
-                from huggingface_hub import snapshot_download
-
-                source = snapshot_download(
-                    "Systran/faster-whisper-medium",
-                    cache_dir=str(MODEL_DIR),
-                    local_files_only=True,
-                )
-                LOGGER.info("使用本地缓存的模型：%s", source)
-            except Exception as exc:
-                LOGGER.warning("本地快照不可用，退回按名称加载：%s", exc)
-                source = MODEL_SIZE
+            snaps = sorted(MODEL_DIR.glob("models--Systran--faster-whisper-medium/snapshots/*"))
+            if snaps and (snaps[0] / "model.bin").exists():
+                source = str(snaps[0])
+                LOGGER.info("使用本地快照：%s", source)
+            else:
+                LOGGER.warning("本地快照不完整，退回按名称加载（需联网）")
         _model = WhisperModel(
             source,
             device="cuda",
