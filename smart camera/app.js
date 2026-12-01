@@ -1576,7 +1576,43 @@ function bindEvents() {
           scope: "background",
           conf: 0.35,
         });
+
+        // 和点选一致：先让用户看到红色选中区域
+        if (res && res.preview) {
+          applyEditedImage(res.preview);
+          await new Promise((r) => setTimeout(r, 420));
+        }
+
+        // 面积超阈值时，用弹窗问「改虚化还是仍要去掉」
+        if (res && res.need_choice) {
+          const useBlur = window.confirm(
+            (res.message || "这块面积较大。") +
+            "\n\n直接 P 掉效果通常不好。\n确定 = 改用虚化\n取消 = 仍然 P 掉"
+          );
+          res = await postJSON("/edit_auto", {
+            image: imageB64,
+            target: "person",
+            position: cmd.position || "auto",
+            scope: "background",
+            conf: 0.35,
+            force: true,
+            op: useBlur ? "blur" : "remove",
+          });
+          if (res && res.preview) {
+            applyEditedImage(res.preview);
+            await new Promise((r) => setTimeout(r, 320));
+          }
+        }
+
         if (res && res.ok && res.image) {
+          const goOn = window.confirm(
+            "红色这块是要处理的区域，继续吗？\n\n确定 = 继续处理\n取消 = 重新选"
+          );
+          if (!goOn) {
+            applyEditedImage(editSnapshot);
+            setEditHint(EDIT_BANNER);
+            return;
+          }
           applyEditedImage(res.image);
           currentEditResult = res.image;
           setEditHint(EDIT_BANNER);
@@ -1609,10 +1645,25 @@ function bindEvents() {
           op: "remove",
           conf: 0.25,
         });
+        // 顺序：先给用户看红色选中区域 → 问是否继续 → 面积超阈值再问虚化
+        if (res && res.preview) {
+          applyEditedImage(res.preview);
+          await new Promise((r) => setTimeout(r, 420));
+        }
+        if (res && res.ok && res.image) {
+          const goOn = window.confirm(
+            `红色这块是要处理的区域（「${cmd.target}」）。\n\n确定 = 继续处理\n取消 = 重新选`
+          );
+          if (!goOn) {
+            applyEditedImage(editSnapshot);
+            setEditHint(EDIT_BANNER);
+            return;
+          }
+        }
         if (res && res.need_choice) {
           const useBlur = window.confirm(
-            (res.message || "这块面积较大，填起来可能不自然。") +
-            "\n\n点「确定」用虚化，点「取消」仍然去掉"
+            (res.message || "这块面积较大。") +
+            "\n\n直接 P 掉效果通常不好。\n确定 = 改用虚化\n取消 = 仍然 P 掉"
           );
           res = await postJSON("/edit_auto", {
             image: imageB64,
@@ -1622,19 +1673,7 @@ function bindEvents() {
             conf: 0.25,
           });
         }
-        if (res && res.preview) {
-          applyEditedImage(res.preview);
-          await new Promise((r) => setTimeout(r, 420));
-        }
         if (res && res.ok && res.image) {
-          const goOn = window.confirm(
-            `已找到并选中「${cmd.target}」。\n\n确定 = 继续处理\n取消 = 重新选`
-          );
-          if (!goOn) {
-            applyEditedImage(editSnapshot);
-            setEditHint(EDIT_BANNER);
-            return;
-          }
           applyEditedImage(res.image);
           currentEditResult = res.image;
           setEditHint(EDIT_BANNER);
