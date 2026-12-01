@@ -1293,7 +1293,7 @@ function bindEvents() {
   // 隐藏调试用的亮度/饱和度滑块，用户只通过五个加减号按钮调节
   ["sliderBright", "sliderSat"].forEach((id) => {
     const el = document.getElementById(id);
-    const wrap = el && el.closest("label");
+    const wrap = el && el.closest(".slider-row");   // 外层是 .slider-row 不是 label
     if (wrap) wrap.style.display = "none";
   });
 
