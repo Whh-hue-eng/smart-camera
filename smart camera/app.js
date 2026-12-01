@@ -1489,6 +1489,18 @@ function bindEvents() {
   const API_BASE = (() => {
     const custom = new URLSearchParams(location.search).get("api");
     if (custom) return custom.replace(/\/$/, "");
+
+    // 部署后前端和 API 由同一个 FastAPI 提供，同源，直接用当前 origin，
+    // 这样自动适配任何端口（AutoDL 映射到 8443、本地 6006 都一样）。
+    // 只有本地调试时两者才分离：前端 8081（静态服务）、后端 8000。
+    const LOCAL_DEBUG_PORTS = ["8081", "8443", "8000"];
+    if (location.port && !LOCAL_DEBUG_PORTS.includes(location.port)) {
+      return location.origin;
+    }
+    if (location.protocol === "https:" && location.port === "8443") {
+      // AutoDL 映射就落在 8443，同源
+      return location.origin;
+    }
     return `${location.protocol}//${location.hostname}:8000`;
   })();
 
