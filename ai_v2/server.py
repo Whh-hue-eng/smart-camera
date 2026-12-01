@@ -243,6 +243,10 @@ class EditAutoResponse(BaseModel):
     removed_count: int = 0
     elapsed_ms: int = 0
     message: str = ""
+    # 这两个之前漏了定义，后端虽然 return 了，但 Pydantic 会把未声明字段丢掉，
+    # 前端永远收到 undefined，导致「面积超阈值要不要改虚化」的弹窗从不出现。
+    need_choice: bool = False
+    mask_ratio: float = 0.0
 
 
 
