@@ -1745,10 +1745,84 @@ function bindEvents() {
   let recognizing = false;
   let recog = null;
 
+  // ----- 后端 ASR 兜底：浏览器识别不可用时，录音上传 -----
+  // 国产安卓没有 Google 服务，SpeechRecognition 直接不可用，
+  // 这条路是让这类设备也能说话的唯一方式。
+  let mediaRecorder = null;
+  let audioChunks = [];
+  let recording = false;
+
+  async function startBackendRecording() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Safari 只支持 mp4，Chrome 支持 webm，按可用性选
+      const mime = MediaRecorder.isTypeSupported("audio/webm")
+        ? "audio/webm"
+        : MediaRecorder.isTypeSupported("audio/mp4")
+          ? "audio/mp4"
+          : "";
+      mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      audioChunks = [];
+      mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) audioChunks.push(e.data); };
+      mediaRecorder.start();
+      recording = true;
+      cmdMicBtn.classList.add("listening");
+      setCmdHint("正在录音…说完再点一次", "#8fe3b0");
+    } catch (err) {
+      setCmdHint("拿不到麦克风权限：" + (err && err.name ? err.name : "未知"), "#ffd479");
+    }
+  }
+
+  function stopBackendRecording() {
+    return new Promise((resolve) => {
+      if (!mediaRecorder || mediaRecorder.state === "inactive") { resolve(null); return; }
+
+      mediaRecorder.onstop = async () => {
+        recording = false;
+        cmdMicBtn.classList.remove("listening");
+        setCmdHint("正在识别…", "#8fe3b0");
+        try {
+          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          // 太小说明基本没录到声音
+          if (blob.size < 2000) {
+            setCmdHint("没录到声音，再试一次", "#ffd479");
+            resolve(null);
+            return;
+          }
+          const b64 = await new Promise((done) => {
+            const fr = new FileReader();
+            fr.onload = () => done(String(fr.result).split(",")[1]);
+            fr.readAsDataURL(blob);
+          });
+          const data = await postJSON("/asr", { audio: b64 });
+          if (data.ok && data.text) {
+            if (cmdInput) cmdInput.value = data.text;
+            setCmdHint(`听到：${data.text}`, "#8fe3b0");
+            runCommand(data.text);
+            resolve(data.text);
+          } else {
+            setCmdHint(data.message || "没听清，再说一遍", "#ffd479");
+            resolve(null);
+          }
+        } catch (err) {
+          setCmdHint("识别失败：" + (err && err.message ? err.message : "网络问题"), "#ffd479");
+          resolve(null);
+        } finally {
+          if (mediaRecorder && mediaRecorder.stream) {
+            mediaRecorder.stream.getTracks().forEach((t) => t.stop());
+          }
+        }
+      };
+      mediaRecorder.stop();
+    });
+  }
+
   if (cmdMicBtn) {
-    cmdMicBtn.addEventListener("click", () => {
+    cmdMicBtn.addEventListener("click", async () => {
+      // 浏览器自带识别优先：快、免费、不上传音频
       if (!SR) {
-        setCmdHint("这台设备不支持浏览器语音识别，可以打字；接后端 ASR 后即可说话", "#ffd479");
+        if (recording) await stopBackendRecording();
+        else await startBackendRecording();
         return;
       }
       if (recognizing && recog) {
@@ -1774,9 +1848,13 @@ function bindEvents() {
       };
       recog.onerror = (e) => {
         const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
-          : e.error === "network" ? "识别服务连不上（需要代理或网络）"
+          : e.error === "network" ? "浏览器识别连不上，已切到后端识别，再点一次麦克风试试"
           : "识别出错：" + e.error;
         setCmdHint(msg, "#ffd479");
+        // 网络类错误说明这条路走不通，标记一下让下次走录音
+        if (e.error === "network" || e.error === "service-not-allowed") {
+          recog = null;
+        }
       };
       recog.onend = () => {
         recognizing = false;
