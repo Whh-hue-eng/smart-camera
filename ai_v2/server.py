@@ -121,6 +121,7 @@ class EditRequest(BaseModel):
     op: str = Field("remove", description="remove/replace/add/recolor/blur/outpaint")
     description: str | None = Field(None, description="replace/add/recolor 时必填")
     dilate: int = Field(16, description="掩码外扩像素")
+    force: bool = Field(False, description="用户明确坚持要 P，不再自动转虚化")
 
 
 class EditResponse(BaseModel):
@@ -128,6 +129,8 @@ class EditResponse(BaseModel):
     image: str
     elapsed_ms: int
     advice: str = Field("", description="给用户的建议，例如「面积较大，可改用模糊」")
+    need_choice: bool = Field(False, description="面积超过阈值时置 true，等用户选 P 还是虚化")
+    mask_ratio: float = Field(0.0, description="掩码占画面比例，前端可显示")
 
 
 @app.post("/segment", response_model=SegmentResponse)
@@ -167,15 +170,26 @@ def do_edit(req: EditRequest):
     if mask.shape[:2] != img.shape[:2]:
         return EditResponse(ok=False, image="", elapsed_ms=0)
 
-    # 「P 掉」与「模糊」是两件事：
-    #   . 用户说模糊 → 直接模糊，多大面积都行（这就是他想要的）
-    #   . 用户说删除 + 面积小 → 删除，干净
-    #   . 用户说删除 + 面积大 → 做不干净，降级为模糊，并在日志里标出来
+    # 「P 掉」与「模糊」是两件事，判断权在用户：
+    #   . 用户说模糊            → 直接模糊，多大面积都行（这就是他想要的）
+    #   . 用户说删除 + 面积小   → 直接删（阈值 8%，实测 13% 填充会留灰块）
+    #   . 用户说删除 + 面积大   → 先不执行，返回 need_choice 让用户选
+    #   . 用户带 force=true     → 尊重他的选择，坚持删除，只提示可能不自然
     actual_op = req.op
     ratio = float(mask.mean())
-    if req.op == "remove" and ratio > 0.15:
-        actual_op = "blur"
-        LOGGER.info("掩码 %.1f%% 超过阈值，删除降级为虚化", 100 * ratio)
+    if req.op == "remove" and ratio > 0.08 and not req.force:
+        LOGGER.info("掩码 %.1f%% 超过阈值，返回选择项等用户决定", 100 * ratio)
+        return EditResponse(
+            ok=False,
+            image="",
+            elapsed_ms=int((time.time() - t0) * 1000),
+            need_choice=True,
+            mask_ratio=round(ratio, 4),
+            advice=(
+                f"选中面积 {ratio*100:.0f}%，直接填起来可能不自然。"
+                "要继续去掉，还是把这块虚化？"
+            ),
+        )
 
     try:
         out = inpaint.run(img, mask, actual_op, req.description, dilate=req.dilate)
@@ -184,17 +198,15 @@ def do_edit(req: EditRequest):
         return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
 
     elapsed = int((time.time() - t0) * 1000)
-    # 面积越大越难填得像，提前告诉用户「可以改用模糊」，避免他对着结果失望
     advice = ""
-    if ratio > 0.20:
-        advice = "这块面积较大，填充结果可能不够自然；若只想让后面的东西看不清，改用模糊更稳"
-    elif ratio > 0.10:
-        advice = "这块面积偏大，若背景结构复杂，填充可能留痕；可以试试模糊"
+    if req.force and ratio > 0.08:
+        advice = "已按你的选择去掉。若边缘看起来不自然，可以撤销后改用虚化"
     return EditResponse(
         ok=True,
         image=_arr_to_b64(out, "JPEG", 92),
         elapsed_ms=elapsed,
         advice=advice,
+        mask_ratio=round(ratio, 4),
     )
 
 

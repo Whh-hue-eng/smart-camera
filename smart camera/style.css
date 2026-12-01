@@ -2197,3 +2197,31 @@ body.clean .topbar .brand { opacity: 0.78; }
 
 .filter-bar::-webkit-scrollbar { display: none; }
 .filter-pill { flex: 0 0 auto; }
+
+
+/* ===== 编辑模式 ===== */
+.edit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 18;
+  cursor: crosshair;
+  background: rgba(0, 0, 0, 0.04);
+}
+.edit-layer[hidden] { display: none; }
+.edit-layer.busy { cursor: progress; }
+
+.edit-hint {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.74);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 7px 15px;
+  border-radius: 15px;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.3);
+}

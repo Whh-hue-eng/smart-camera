@@ -1608,6 +1608,138 @@ function bindEvents() {
     });
   }
 
+  // ============================================================
+  // 编辑模式：点画面 → 分割 → 重绘
+  // 交互设计：点一下就直接处理（移动端不该让用户点两次），
+  // 处理完可撤销。面积超过 8% 时用 confirm 问一句「要虚化吗」，
+  // 让用户保留决定权，而不是系统擅自改成虚化。
+  // ============================================================
+  const editLayer = document.getElementById("editLayer");
+  const editHint = document.getElementById("editHint");
+  const editBtn = document.getElementById("editBtn");
+  let editBusy = false;
+  let editSnapshot = null;   // 编辑前的原图，用于撤销
+
+  async function postJSON(path, body) {
+    const resp = await fetch(API_BASE + path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90000),
+    });
+    if (!resp.ok) throw new Error("HTTP " + resp.status);
+    return resp.json();
+  }
+
+  function currentFrameB64() {
+    // 用原始帧（未套滤镜），避免编辑结果和滤镜叠加两次
+    return rawCanvas.toDataURL("image/jpeg", 0.92).split(",")[1];
+  }
+
+  function applyEditedImage(b64) {
+    const img = new Image();
+    img.onload = () => {
+      state.staticImage = img;
+      state.sourceMode = "upload";
+      state.needsStaticRedraw = true;
+    };
+    img.src = b64.startsWith("data:") ? b64 : "data:image/jpeg;base64," + b64;
+  }
+
+  function setEditHint(text) {
+    if (editHint) editHint.textContent = text;
+  }
+
+  function enterEditMode() {
+    if (!rawCanvas.width) { showToast("先让画面有内容"); return; }
+    // 冻结当前帧，后续都在这一帧上改
+    editSnapshot = rawCanvas.toDataURL("image/jpeg", 0.92);
+    const img = new Image();
+    img.onload = () => {
+      state.staticImage = img;
+      state.sourceMode = "upload";
+      state.needsStaticRedraw = true;
+      editLayer.removeAttribute("hidden");
+      setEditHint("点一下要去掉的东西");
+    };
+    img.src = editSnapshot;
+  }
+
+  function exitEditMode() {
+    editLayer.setAttribute("hidden", "");
+    editLayer.classList.remove("busy");
+  }
+
+  if (editBtn) {
+    editBtn.addEventListener("click", () => {
+      const open = editLayer.hasAttribute("hidden");
+      if (open) enterEditMode();
+      else exitEditMode();
+    });
+  }
+
+  if (editLayer) {
+    editLayer.addEventListener("click", async (event) => {
+      if (editBusy) return;
+
+      const rect = editLayer.getBoundingClientRect();
+      const x = (event.clientX - rect.left) / rect.width;
+      const y = (event.clientY - rect.top) / rect.height;
+      if (x < 0 || x > 1 || y < 0 || y > 1) return;
+
+      editBusy = true;
+      editLayer.classList.add("busy");
+      setEditHint("正在识别…");
+
+      try {
+        const imageB64 = currentFrameB64();
+
+        // ① 分割出点到的那个东西
+        const seg = await postJSON("/segment", { image: imageB64, point: [x, y] });
+        if (!seg.ok) throw new Error("没认出这里有什么");
+
+        setEditHint(`选中 ${(seg.area_ratio * 100).toFixed(0)}%，正在处理…`);
+
+        // ② 重绘
+        let res = await postJSON("/edit", {
+          image: imageB64,
+          mask: seg.mask,
+          op: "remove",
+          dilate: 16,
+        });
+
+        // ③ 面积超过阈值时，问一句再决定
+        if (res.need_choice) {
+          const useBlur = window.confirm(
+            (res.advice || "这块面积较大，填起来可能不自然。") +
+            "\n\n点「确定」用虚化（更自然），点「取消」仍然去掉（可能留痕）"
+          );
+          setEditHint(useBlur ? "正在虚化…" : "正在去掉…");
+          res = await postJSON("/edit", {
+            image: imageB64,
+            mask: seg.mask,
+            op: useBlur ? "blur" : "remove",
+            force: !useBlur,
+            dilate: 16,
+          });
+        }
+
+        if (!res.ok || !res.image) throw new Error("处理失败");
+
+        applyEditedImage(res.image);
+        showToast(res.advice || "处理完成，可点撤销还原");
+        setEditHint(`完成（${res.elapsed_ms}ms）· 继续点其它地方，或点 ✎ 退出`);
+        addLog?.(`编辑完成 ${res.elapsed_ms}ms 面积 ${(seg.area_ratio * 100).toFixed(0)}%`, "ok");
+      } catch (err) {
+        setEditHint("失败了：" + (err && err.message ? err.message : "未知错误"));
+        addLog?.("编辑失败：" + (err && err.message), "warn");
+      } finally {
+        editBusy = false;
+        editLayer.classList.remove("busy");
+      }
+    });
+  }
+
   // ----- 语音输入：浏览器识别，不支持时明确告知 -----
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognizing = false;
