@@ -1106,7 +1106,7 @@ function bindEvents() {
     const btn = event.target.closest(".filter-pill");
     if (!btn) return;
     const key = btn.dataset.filter;
-    if (!key || key === state.filterKey || !FILTERS[key]) return;
+    if (!key || !FILTERS[key]) return;   // 允许重复点，否则点「自然」无法复位
 
     state.filterKey = key;
     document.querySelectorAll(".filter-pill").forEach((el) => {
@@ -1850,8 +1850,7 @@ function bindEvents() {
       if (!res.ok || !res.image) throw new Error("处理失败");
 
       applyEditedImage(res.image);
-      saveToAlbum(res.image);
-      showToast("已存入相册，可在相册找回");
+      currentEditResult = res.image;
       setEditHint(`${EDIT_BANNER}（${areaHintLabel} · ${res.elapsed_ms}ms）`);
       addLog?.(`编辑完成 ${res.elapsed_ms}ms`, "ok");
     } catch (err) {
