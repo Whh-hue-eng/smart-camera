@@ -39,3 +39,7 @@ desktop.ini
 # ===== 临时测试图 =====
 smart camera/_test/
 AestheticCamera_AI_Module_v1.0/samples/_test/
+
+# 测试图片和临时素材，不入仓库
+_demo/
+AestheticCamera_AI_Module_v1.0/samples/test2p/
