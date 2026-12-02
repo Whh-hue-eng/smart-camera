@@ -6,7 +6,7 @@
   <meta name="description" content="智慧相机 AI 实时拍摄辅助前端原型与联调自测台，内置蓝天白云、抹茶暖棕、富士森系、曜石黑金四套主题。" />
   <meta name="theme-color" content="#ecf4e4" id="metaThemeColor" />
   <title>智慧相机 AI 实时拍摄辅助 · 四季光影摄影台</title>
-  <link rel="stylesheet" href="style.css?v=20261202b" />
+  <link rel="stylesheet" href="style.css?v=20261202c" />
 </head>
 <body>
   <!--
@@ -165,17 +165,27 @@
     <!-- ============ 主取景舞台（仿真相机机身外壳 + 光学取景屏） ============ -->
     <main class="stage" aria-label="相机实时取景器">
       <div class="camera-body">
-        <div class="body-top-trim" aria-hidden="true">
-          <span class="lens-engraving" id="lensEngravingLeft">PORTRAIT OPTICS · 50mm F1.2</span>
-          <span class="finder-dot"><i></i><em id="finderModeLabel">MATCHA LIVE</em></span>
-          <span class="lens-engraving">RAW PIPELINE · RGB → HSV</span>
-        </div>
 
         <div class="viewfinder" id="viewfinder">
+          <!-- 默认显示：使用说明 -->
+          <div class="help-layer" id="helpLayer">
+            <div class="help-card">
+              <div class="help-kicker">智慧相机</div>
+              <h2>四句话，把这个相机用起来</h2>
+              <ol class="help-list">
+                <li><b>说一句就调</b><span>「太暗了」「暖一点」「来点日系」</span></li>
+                <li><b>点一下就删</b><span>点画面上的瓶子，确认红色区域即可</span></li>
+                <li><b>圈一圈也行</b><span>手指画个圈，圈住的东西会被去掉</span></li>
+                <li><b>说「把瓶子 P 掉」</b><span>系统自己找，找不到会让你点</span></li>
+              </ol>
+              <button class="help-start" id="helpStartBtn" type="button">开始使用</button>
+              <p class="help-note">白墙、桌面这类简单背景最稳；复杂场景容易认错，可以用点选兜底。</p>
+            </div>
+          </div>
           <!-- 摄像头未授权引导 -->
           <div class="cam-guide" id="camGuide" hidden>
             <h3>需要摄像头权限</h3>
-            <p>请在浏览器地址栏的锁形图标里允许「摄像头」，然后重新加载页面。<br>也可以先用「演示人像」或「上传本地图」。</p>
+            <p>请在浏览器地址栏的锁形图标里允许「摄像头」，然后重新加载页面。<br>也可以回到「使用说明」，或者用「上传本地图」。</p>
             <button id="camGuideBtn" type="button">重新尝试</button>
           </div>
 
@@ -274,6 +284,15 @@
             </div>
           </div>
 
+          <!-- 前后摄像头切换：悬浮在取景框右下角 -->
+          <button class="flip-btn" id="switchCamBtn" type="button" title="切换前后摄像头" aria-label="切换前后摄像头">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4 8h3l2-2h6l2 2h3v11H4z" />
+              <circle cx="12" cy="13" r="3.2" />
+              <path d="M18 4.5a5 5 0 0 1 1.8 2.8" />
+              <path d="M20.2 3v4.2H16" />
+            </svg>
+          </button>
           <!-- 快门光学叶片收合动效 + 柔光闪光 -->
           <div class="aperture-iris" id="apertureIris" aria-hidden="true">
             <span class="iris-ring"></span>
@@ -351,14 +370,9 @@
 
     <!-- ============ 底部相机操作坞 ============ -->
     <footer class="dock is-collapsed">
-      <!-- 工具条：参数抽屉 / 更多（展开全部按钮） -->
-      <div class="float-tools">
-        <button class="float-chip" id="drawerBtn" type="button" aria-expanded="false">参数</button>
-        <button class="float-chip" id="moreBtn" type="button" aria-expanded="false">更多</button>
-      </div>
       <div class="dock-console">
         <div class="mode-strip segmented" role="tablist" aria-label="画面来源切换">
-          <button id="srcDemoBtn" class="seg-btn active" type="button">演示人像</button>
+          <button id="srcDemoBtn" class="seg-btn active" type="button">使用说明</button>
           <button id="srcCamBtn" class="seg-btn" type="button">实时摄像头</button>
           <button id="srcUploadBtn" class="seg-btn" type="button">上传本地图</button>
         </div>
@@ -375,10 +389,7 @@
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M12 5v14" /><path d="M12 5h6A3 3 0 0 1 21 8v8a3 3 0 0 1-3 3h-6z" class="fill" /></svg></span>
               <span class="ctl-label">对比原图</span>
             </button>
-            <button id="switchCamBtn" class="ctl" type="button" title="前置 / 后置摄像头切换">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2h6l2 2h3v11H4z" /><circle cx="12" cy="13" r="3.4" /><path d="M17.5 4.5a5 5 0 0 1 2 3.2" /><path d="M20 3.5V8h-4.5" /></svg></span>
-              <span class="ctl-label">后置</span>
-            </button>
+
           </div>
 
           <button id="shutterBtn" class="shutter-btn" type="button" title="拍摄并保存当前调整后的画面" aria-label="拍摄保存">
@@ -390,7 +401,15 @@
             </span>
           </button>
 
-          <div class="control-group">
+          <div class="control-group group-right">
+            <button class="ctl tool" id="drawerBtn" type="button" title="滤镜与参数" aria-expanded="false">
+              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg></span>
+              <span class="ctl-label">参数</span>
+            </button>
+            <button class="ctl tool" id="moreBtn" type="button" title="更多操作" aria-expanded="false">
+              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span>
+              <span class="ctl-label">更多</span>
+            </button>
             <button id="smoothBtn" class="ctl btn-active" type="button" title="参数平滑过渡">
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0c1.2-3 3-4 5-3" /></svg></span>
               <span class="ctl-label">平滑：开</span>
@@ -545,6 +564,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261202b"></script>
+  <script src="app.js?v=20261202c"></script>
 </body>
 </html>

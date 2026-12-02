@@ -3241,3 +3241,327 @@ body > .test-panel { flex: 0 0 auto; }
 #transportStatusPill {
   display: none !important;
 }
+
+
+/* ============================================================
+   底部布局重构（2026-12-02 晚）
+
+   目标：来源切换常驻、参数和更多进主行、后置改悬浮。
+   ============================================================ */
+
+/* ---- 1. 来源切换常驻，不再折叠 ---- */
+.dock .mode-strip {
+  display: flex !important;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 0 3px;
+  flex-wrap: wrap;
+}
+
+.dock .mode-strip .seg-btn {
+  height: 28px;
+  padding: 0 14px;
+  font-size: 12px;
+  border-radius: 14px;
+}
+
+/* ---- 2. 折叠态只隐藏低频按钮，麦克风和编辑必须留着 ---- */
+.dock.is-collapsed #compareBtn,
+.dock.is-collapsed #smoothBtn,
+.dock.is-collapsed #resetBtn {
+  display: none !important;
+}
+
+/* 取消之前那条「隐藏全部 .ctl」的规则 */
+.dock.is-collapsed .ctl {
+  display: flex !important;
+}
+
+/* ---- 3. 主操作行：左组 / 快门 / 右组 ---- */
+.camera-controls {
+  display: grid !important;
+  grid-template-columns: 1fr auto 1fr !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 2px 6px 0 !important;
+  width: 100% !important;
+}
+
+.camera-controls > .control-group:first-child {
+  justify-self: end;
+  display: flex;
+  gap: 8px;
+  flex-direction: row;
+}
+
+.camera-controls > .group-right {
+  justify-self: start;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+}
+
+/* 参数 / 更多：圆形图标按钮，和麦克风编辑同尺寸 */
+#drawerBtn.ctl,
+#moreBtn.ctl {
+  width: 46px !important;
+  height: 46px !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+}
+
+#drawerBtn .ctl-icon,
+#moreBtn .ctl-icon {
+  width: 19px;
+  height: 19px;
+}
+
+#drawerBtn svg,
+#moreBtn svg {
+  width: 19px;
+  height: 19px;
+  stroke: #dde5ec;
+  fill: none;
+}
+
+#moreBtn svg {
+  fill: #dde5ec;
+  stroke: none;
+}
+
+#drawerBtn .ctl-label,
+#moreBtn .ctl-label {
+  font-size: 9px;
+  line-height: 1;
+  color: #92a0ac;
+}
+
+/* 参数按钮激活（抽屉打开）时的态 */
+#drawerBtn.on {
+  background: rgba(143, 227, 176, 0.9) !important;
+  border-color: transparent !important;
+}
+#drawerBtn.on svg { stroke: #0e2318; }
+#drawerBtn.on .ctl-label { color: #0e2318; }
+
+/* 展开「更多」时，低频按钮回到右组，整行允许换行 */
+.dock:not(.is-collapsed) .camera-controls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 8px !important;
+}
+
+.dock:not(.is-collapsed) .camera-controls > .control-group {
+  justify-self: auto;
+}
+
+/* ---- 4. 后置摄像头：取景框右下角悬浮 ---- */
+.flip-btn {
+  position: absolute;
+  right: 14px;
+  bottom: 16px;
+  z-index: 22;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(10, 12, 18, 0.56);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #eef2f6;
+  transition: transform 0.16s ease, background 0.16s ease;
+}
+
+.flip-btn:active {
+  transform: scale(0.92);
+  background: rgba(10, 12, 18, 0.78);
+}
+
+.flip-btn svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---- 5. 使用说明层 ---- */
+.help-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 27;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 26px 22px;
+  background: linear-gradient(170deg, #121821 0%, #1b2230 55%, #141b26 100%);
+  overflow-y: auto;
+}
+
+.help-layer[hidden] {
+  display: none !important;
+}
+
+.help-card {
+  width: 100%;
+  max-width: 330px;
+}
+
+.help-kicker {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: #6f8296;
+  margin-bottom: 8px;
+}
+
+.help-card h2 {
+  font-size: 19px;
+  line-height: 1.45;
+  color: #f2f6fa;
+  margin: 0 0 18px;
+  font-weight: 700;
+}
+
+.help-list {
+  list-style: none;
+  margin: 0 0 22px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.help-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-left: 24px;
+  position: relative;
+}
+
+.help-list li::before {
+  content: counter(helpItem);
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: rgba(143, 227, 176, 0.16);
+  color: #8fe3b0;
+  font-size: 10.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.help-list {
+  counter-reset: helpItem;
+}
+
+.help-list li {
+  counter-increment: helpItem;
+}
+
+.help-list li b {
+  font-size: 14px;
+  color: #e6edf4;
+  font-weight: 600;
+}
+
+.help-list li span {
+  font-size: 12.5px;
+  color: #94a3b2;
+  line-height: 1.5;
+}
+
+.help-start {
+  width: 100%;
+  height: 48px;
+  border-radius: 24px;
+  border: none;
+  background: #8fe3b0;
+  color: #0d2117;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.help-start:active {
+  transform: scale(0.98);
+}
+
+.help-note {
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: #75828f;
+  text-align: center;
+}
+
+/* ---- 6. 绿点稍微右移 ---- */
+.svc-dot {
+  margin-left: 7px !important;
+  margin-right: 0 !important;
+}
+
+/* 深色主题下说明层跟着变暗 */
+[data-theme="noir"] .help-layer {
+  background: linear-gradient(170deg, #0b0d11 0%, #12161d 60%, #0c0f14 100%);
+}
+
+
+/* ============================================================
+   最后一轮微调
+   ============================================================ */
+
+/* 说明页没有画面，右下角的翻转按钮没意义，隐藏掉 */
+.help-layer:not([hidden]) ~ .flip-btn {
+  display: none !important;
+}
+
+/* 参数 / 更多 和麦克风、编辑统一尺寸，避免大小不一显得乱 */
+#drawerBtn.ctl,
+#moreBtn.ctl,
+#dockMicBtn,
+#editBtn {
+  width: 46px !important;
+  height: 46px !important;
+}
+
+/* 有文字的两个按钮，图标略小一点，保证视觉重量一致 */
+#drawerBtn .ctl-icon,
+#moreBtn .ctl-icon {
+  width: 17px;
+  height: 17px;
+  margin-bottom: 1px;
+}
+
+#drawerBtn svg,
+#moreBtn svg {
+  width: 17px;
+  height: 17px;
+}
+
+/* 快门保持最大 */
+#shutterBtn {
+  width: 68px !important;
+  height: 68px !important;
+}
+
+/* 来源栏按钮：选中态更明显 */
+.dock .mode-strip .seg-btn.active {
+  background: rgba(255, 255, 255, 0.92);
+  color: #1b222c;
+  font-weight: 700;
+}

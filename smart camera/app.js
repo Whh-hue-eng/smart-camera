@@ -885,32 +885,10 @@ function loadDemoImage() {
   state.sourceMode = "demo";
   updateSourceButtons();
 
-  // 优先用真实演示图（demo.jpg），观感比程序化色块好得多；
-  // 图片缺失或加载失败时自动退回内置测试画布，保证页面永远有画面。
-  const src = String(CONFIG.DEMO_IMAGE_SRC || "").trim();
-  const useFallback = () => {
-    const fb = new Image();
-    fb.onload = () => {
-      state.staticImage = fb;
-      state.needsStaticRedraw = true;
-      addLog("演示图不可用，已退回内置测试画布", "warn");
-    };
-    fb.src = buildProceduralDemoCanvas().toDataURL("image/png");
-  };
-
-  if (!src) {
-    useFallback();
-    return;
-  }
-
-  const img = new Image();
-  img.onload = () => {
-    state.staticImage = img;
-    state.needsStaticRedraw = true;
-    addLog("已加载演示图：" + src, "info");
-  };
-  img.onerror = useFallback;
-  img.src = src;
+  // 这个按钮现在叫「使用说明」：点它不再加载图片，而是显示说明页。
+  // 首次进入也停在这里，先告诉用户能做什么，再让他选摄像头或上传图。
+  const help = document.getElementById("helpLayer");
+  if (help) help.removeAttribute("hidden");
 }
 
 async function startCamera() {
@@ -2919,5 +2897,32 @@ window.addEventListener("load", () => {
   setInterval(probe, 10000);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) probe();
+  });
+});
+
+
+/* =========================================================================
+ * 使用说明层
+ *
+ * 首次进入停在说明页，点「开始使用」再进摄像头。
+ * 这样新用户第一眼看到的是「能干什么」，而不是一张不知道怎么动的图。
+ * ========================================================================= */
+window.addEventListener("load", () => {
+  const helpLayer = document.getElementById("helpLayer");
+  const helpStartBtn = document.getElementById("helpStartBtn");
+  if (!helpLayer) return;
+
+  // 确保首次进入是显示状态
+  helpLayer.removeAttribute("hidden");
+
+  helpStartBtn?.addEventListener("click", () => {
+    helpLayer.setAttribute("hidden", "");
+    // 起摄像头；没有权限会自动弹引导
+    document.getElementById("srcCamBtn")?.click();
+  });
+
+  // 点顶部「使用说明」可以随时回来看
+  document.getElementById("srcDemoBtn")?.addEventListener("click", () => {
+    helpLayer.removeAttribute("hidden");
   });
 });
