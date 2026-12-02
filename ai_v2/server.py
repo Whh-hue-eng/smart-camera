@@ -20,6 +20,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import BaseHTTPMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
@@ -703,6 +704,21 @@ def _startup_warmup():
 # ============================================================
 _FRONTEND_DIR = Path(__file__).resolve().parent.parent / "smart camera"
 if _FRONTEND_DIR.exists():
+    # HTML / CSS / JS 一律不缓存。
+    # 手机浏览器会把 index.html 缓存起来，改了前端却看不到变化，
+    # 每次都要用户手动清缓存，这在演示时非常要命。
+    # 静态资源本来就不大，不缓存对速度影响可以忽略。
+    class _NoCacheHTML(BaseHTTPMiddleware):
+        async def dispatch(self, request, call_next):
+            response = await call_next(request)
+            path = request.url.path
+            if path.endswith((".html", ".css", ".js")) or path in ("", "/"):
+                response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+                response.headers["Pragma"] = "no-cache"
+                response.headers["Expires"] = "0"
+            return response
+
+    app.add_middleware(_NoCacheHTML)
     app.mount("/", StaticFiles(directory=str(_FRONTEND_DIR), html=True), name="frontend")
     LOGGER.info("前端已挂载：%s", _FRONTEND_DIR)
 else:
