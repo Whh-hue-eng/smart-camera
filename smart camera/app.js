@@ -2848,3 +2848,76 @@ window.addEventListener("load", () => {
   const cv = document.getElementById("previewCanvas");
   if (el && cv) el.textContent = `${cv.width} × ${cv.height}`;
 });
+
+
+/* =========================================================================
+ * 后端存活探测
+ *
+ * 原来的状态灯只反映 WebSocket 连接，但现在的后端是纯 HTTP，
+ * WebSocket 连不上，灯永远是红的，反而误导。
+ * 改成直接请求 /health，10 秒一次，如实反映服务在不在跑。
+ * ========================================================================= */
+window.addEventListener("load", () => {
+  const probe = async () => {
+    try {
+      const res = await fetch("/health", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const rt = data && data.runtime;
+        const gpu = rt && typeof rt.vram_allocated_gb === "number"
+          ? ` · ${rt.vram_allocated_gb.toFixed(1)}G`
+          : "";
+        updateTransportUI("ok", "服务正常" + gpu);
+        return;
+      }
+      updateTransportUI("warn", "服务异常 " + res.status);
+    } catch {
+      updateTransportUI("warn", "服务未启动");
+    }
+  };
+
+  probe();
+  setInterval(probe, 10000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) probe();
+  });
+});
+
+
+/* =========================================================================
+ * 后端存活指示灯
+ *
+ * 原来的胶囊状态条跟 WebSocket 绑定，而现在是纯 HTTP，灯永远红，反而误导。
+ * 这里用独立的圆点，直接查 /health：
+ *   绿 = 服务在跑   红 = 连不上   黄闪 = 正在查
+ * 每 10 秒一次，切回页面时立刻复查。
+ * ========================================================================= */
+window.addEventListener("load", () => {
+  const dot = document.getElementById("svcDot");
+  if (!dot) return;
+
+  const probe = async () => {
+    dot.className = "svc-dot checking";
+    try {
+      const res = await fetch("/health", { cache: "no-store" });
+      if (res.ok) {
+        dot.className = "svc-dot online";
+        const data = await res.json().catch(() => ({}));
+        const g = data?.runtime?.vram_allocated_gb;
+        dot.title = "后端服务正常" + (typeof g === "number" ? `（显存 ${g.toFixed(1)} GB）` : "");
+        return;
+      }
+      dot.className = "svc-dot offline";
+      dot.title = "后端返回 " + res.status;
+    } catch {
+      dot.className = "svc-dot offline";
+      dot.title = "后端未启动或网络不通";
+    }
+  };
+
+  probe();
+  setInterval(probe, 10000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) probe();
+  });
+});

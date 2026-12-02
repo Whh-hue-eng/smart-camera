@@ -3153,3 +3153,91 @@ body > .test-panel { flex: 0 0 auto; }
   text-align: center;
   padding-top: 2px;
 }
+
+
+/* ============================================================
+   服务状态灯
+   放在品牌名右侧，一眼看出后端在不在跑
+   ============================================================ */
+
+.status-pill,
+#transportStatusPill {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  border-radius: 11px;
+  background: rgba(0, 0, 0, 0.13);
+  font-size: 10.5px;
+  line-height: 1;
+  color: #4d5a63;
+  max-width: 118px;
+  flex: 0 0 auto;
+}
+
+#transportStatusText {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.status-led.ok {
+  background: #33c46b;
+  box-shadow: 0 0 0 3px rgba(51, 196, 107, 0.2);
+}
+
+.status-led.warn {
+  background: #e2685f;
+  box-shadow: 0 0 0 3px rgba(226, 104, 95, 0.16);
+}
+
+[data-theme="noir"] .status-pill {
+  background: rgba(255, 255, 255, 0.08);
+  color: #c8d2dc;
+}
+
+@media (max-width: 380px) {
+  #transportStatusText { display: none; }
+  .status-pill { padding: 6px; max-width: none; }
+}
+
+
+/* 后端存活指示灯：独立于 WebSocket，直接反映 /health 的结果 */
+.svc-dot {
+  display: inline-block;
+  vertical-align: middle;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: 0 0 auto;
+  background: #9aa5ad;
+  box-shadow: 0 0 0 3px rgba(154, 165, 173, 0.16);
+  transition: background 0.3s ease, box-shadow 0.3s ease;
+  margin-right: 2px;
+}
+
+.svc-dot.online {
+  background: #33c46b;
+  box-shadow: 0 0 0 3px rgba(51, 196, 107, 0.22);
+}
+
+.svc-dot.offline {
+  background: #e2685f;
+  box-shadow: 0 0 0 3px rgba(226, 104, 95, 0.18);
+}
+
+.svc-dot.checking {
+  background: #e0a93b;
+  animation: svcBlink 1s ease-in-out infinite;
+}
+
+@keyframes svcBlink {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.42; }
+}
+
+/* 原来那个胶囊状状态条彻底不用了，避免和指示灯重复 */
+.status-pill,
+#transportStatusPill {
+  display: none !important;
+}
