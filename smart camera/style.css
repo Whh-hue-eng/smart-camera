@@ -3565,3 +3565,95 @@ body > .test-panel { flex: 0 0 auto; }
   color: #1b222c;
   font-weight: 700;
 }
+
+
+/* ============================================================
+   第三轮微调（2026-12-03 凌晨）
+   ============================================================ */
+
+/* ---- 1. 来源栏去掉外层容器背景，只保留选中项自己的态 ---- */
+.dock .mode-strip {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 8px 0 4px !important;
+  gap: 6px !important;
+}
+
+.dock .mode-strip .seg-btn {
+  height: 30px;
+  padding: 0 16px;
+  border-radius: 15px;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all 0.18s ease;
+}
+
+/* 选中态：实心白底黑字，只有一个圈 */
+.dock .mode-strip .seg-btn.active {
+  background: #f2f6fa !important;
+  border-color: #f2f6fa !important;
+  color: #141a22 !important;
+  font-weight: 700;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+
+/* ---- 2. 五个主按钮统一尺寸和间距 ---- */
+.camera-controls {
+  gap: 12px !important;
+  padding: 4px 10px 2px !important;
+}
+
+#dockMicBtn,
+#editBtn,
+#drawerBtn.ctl,
+#moreBtn.ctl {
+  width: 52px !important;
+  height: 52px !important;
+  border-radius: 50% !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  background: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 四个按钮的图标统一 22px */
+#dockMicBtn svg,
+#editBtn svg,
+#drawerBtn svg,
+#moreBtn svg {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+/* 去掉参数/更多下面的小字，按钮里只放图标，视觉重量才和麦克风一致 */
+#drawerBtn .ctl-label,
+#moreBtn .ctl-label {
+  display: none !important;
+}
+
+#drawerBtn .ctl-icon,
+#moreBtn .ctl-icon {
+  width: 22px !important;
+  height: 22px !important;
+  margin: 0 !important;
+}
+
+/* 快门保持最大，但略收一点，和四个按钮的比例更协调 */
+#shutterBtn {
+  width: 66px !important;
+  height: 66px !important;
+}
+
+/* 左右两组内部等距 */
+.camera-controls > .control-group:first-child,
+.camera-controls > .group-right {
+  gap: 12px !important;
+}
