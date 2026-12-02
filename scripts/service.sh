@@ -45,9 +45,15 @@ show_status() {
   local pid
   pid="$(listener_pid)"
 
-  if [ -n "$pid" ] && health_ok; then
+  # 以 /health 为准：ss 在不同环境下抓 PID 的方式不一样，
+  # 有时候抓不到但服务其实是好的，不能再因此误判成「未运行」。
+  if health_ok; then
     echo -e "${G}● 运行中${N}"
-    echo "  端口：$PORT    进程：$pid"
+    if [ -n "$pid" ]; then
+      echo "  端口：$PORT    进程：$pid"
+    else
+      echo "  端口：$PORT"
+    fi
     curl -s "$BASE/health" | python -c "
 import json, sys
 d = json.load(sys.stdin)
