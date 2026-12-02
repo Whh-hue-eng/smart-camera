@@ -2394,10 +2394,10 @@ body {
   min-height: 0;
 }
 
-.viewfinder canvas {
+#previewCanvas {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
 /* ---- 3. 底部操作坞：默认只留三个主按钮 ---- */
@@ -2976,9 +2976,15 @@ body > .test-panel { flex: 0 0 auto; }
 
 /* 演示图是竖构图，取景框也是竖的，用 contain 保证不裁掉脸；
    多出来的空间用深色填充，比放大裁切好看 */
-.viewfinder canvas {
+/* 只给预览画布设置背景；draw-canvas 必须保持透明，
+   否则会在画面之上盖一层黑色，看起来像黑屏 */
+#previewCanvas {
   object-fit: contain !important;
   background: #0a0c12;
+}
+
+#drawCanvas {
+  background: transparent !important;
 }
 
 /* 底部主按钮：emoji 图标统一放大 */
