@@ -7,9 +7,9 @@ const CONFIG = {
   IMAGE_FORMAT: "base64",    // 后端契约：JSON + 纯 Base64（不含 data: 前缀）
   JPEG_QUALITY: 0.82,
   SMOOTH_LERP: 0.22,         // 平滑过渡系数（1.0 也是正常目标值，不当作异常）
-  CANVAS_WIDTH: 960,
-  CANVAS_HEIGHT: 720,
-  DEMO_IMAGE_SRC: "", // 轻量版：内置 Canvas 测试图，也可点击「实时摄像头」或「上传本地图」
+  CANVAS_WIDTH: 720,
+  CANVAS_HEIGHT: 1080,   // 竖屏比例，与演示图和手机取景一致
+  DEMO_IMAGE_SRC: "demo.jpg", // 默认演示画面；留空则退回内置 Canvas 测试图
 
   // 后端地址。留空则自动推导：
   //   http 页面 → ws://<主机>:8000     （电脑本机用）
@@ -885,14 +885,32 @@ function loadDemoImage() {
   state.sourceMode = "demo";
   updateSourceButtons();
 
-  const demoCanvas = buildProceduralDemoCanvas();
+  // 优先用真实演示图（demo.jpg），观感比程序化色块好得多；
+  // 图片缺失或加载失败时自动退回内置测试画布，保证页面永远有画面。
+  const src = String(CONFIG.DEMO_IMAGE_SRC || "").trim();
+  const useFallback = () => {
+    const fb = new Image();
+    fb.onload = () => {
+      state.staticImage = fb;
+      state.needsStaticRedraw = true;
+      addLog("演示图不可用，已退回内置测试画布", "warn");
+    };
+    fb.src = buildProceduralDemoCanvas().toDataURL("image/png");
+  };
+
+  if (!src) {
+    useFallback();
+    return;
+  }
+
   const img = new Image();
   img.onload = () => {
     state.staticImage = img;
     state.needsStaticRedraw = true;
-    addLog("已加载轻量测试画布（无大图 Base64，可直接测试五组假数据或切换摄像头）", "info");
+    addLog("已加载演示图：" + src, "info");
   };
-  img.src = demoCanvas.toDataURL("image/png");
+  img.onerror = useFallback;
+  img.src = src;
 }
 
 async function startCamera() {
@@ -2615,3 +2633,184 @@ function init() {
 }
 
 window.addEventListener("load", init);
+/* =========================================================================
+ * 手机布局交互层（2026-12-02 追加）
+ *
+ * 这一层只做界面开关，不碰任何业务逻辑：
+ *   · 参数抽屉的开合
+ *   · 底部操作坞的折叠 / 展开
+ *   · 摄像头权限引导
+ *   · 编辑模式的四周描边（监听 editLayer 的 hidden 变化）
+ *   · 自定义确认弹层 API（供后续替换原生 confirm 使用）
+ *
+ * 之所以追加在文件末尾、用 load 事件独立注册，是为了不改动 init() 内部，
+ * 避免把已经跑通的业务逻辑改坏。
+ * ========================================================================= */
+window.addEventListener("load", () => {
+  // ---------- 1. 参数抽屉 ----------
+  const drawer = document.getElementById("drawer");
+  const drawerBtn = document.getElementById("drawerBtn");
+  const drawerCloseBtn = document.getElementById("drawerCloseBtn");
+
+  const setDrawer = (open) => {
+    if (!drawer || !drawerBtn) return;
+    if (open) {
+      drawer.removeAttribute("hidden");
+      drawerBtn.classList.add("on");
+      drawerBtn.setAttribute("aria-expanded", "true");
+    } else {
+      drawer.setAttribute("hidden", "");
+      drawerBtn.classList.remove("on");
+      drawerBtn.setAttribute("aria-expanded", "false");
+    }
+  };
+
+  drawerBtn?.addEventListener("click", () => {
+    setDrawer(drawer?.hasAttribute("hidden"));
+  });
+  drawerCloseBtn?.addEventListener("click", () => setDrawer(false));
+
+  // 点抽屉以外的地方收起（但不要抢取景框的点击）
+  document.addEventListener("pointerdown", (e) => {
+    if (!drawer || drawer.hasAttribute("hidden")) return;
+    if (!drawer.contains(e.target) && !drawerBtn?.contains(e.target)) {
+      setDrawer(false);
+    }
+  }, true);
+
+  // ---------- 2. 底部操作坞折叠 ----------
+  const dock = document.querySelector(".dock");
+  const moreBtn = document.getElementById("moreBtn");
+
+  moreBtn?.addEventListener("click", () => {
+    if (!dock) return;
+    const collapsed = dock.classList.toggle("is-collapsed");
+    moreBtn.textContent = collapsed ? "更多" : "收起";
+    moreBtn.classList.toggle("on", !collapsed);
+    moreBtn.setAttribute("aria-expanded", String(!collapsed));
+  });
+
+  // ---------- 3. 编辑模式：四周描边 ----------
+  const editLayer = document.getElementById("editLayer");
+  const viewfinder = document.getElementById("viewfinder");
+
+  if (editLayer && viewfinder) {
+    const syncFrozen = () => {
+      const frozen = !editLayer.hasAttribute("hidden");
+      viewfinder.classList.toggle("is-frozen", frozen);
+      // 进入编辑时顺手收起抽屉，别挡着要点的画面
+      if (frozen) setDrawer(false);
+    };
+    new MutationObserver(syncFrozen).observe(editLayer, {
+      attributes: true,
+      attributeFilter: ["hidden"],
+    });
+    syncFrozen();
+  }
+
+  // ---------- 4. 摄像头权限引导 ----------
+  const camGuide = document.getElementById("camGuide");
+  const camGuideBtn = document.getElementById("camGuideBtn");
+
+  function showCamGuide() {
+    if (camGuide) camGuide.removeAttribute("hidden");
+  }
+  function hideCamGuide() {
+    if (camGuide) camGuide.setAttribute("hidden", "");
+  }
+
+  // 非安全上下文（http）或浏览器不支持时，直接给出说明
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showCamGuide();
+  }
+
+  camGuideBtn?.addEventListener("click", async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      stream.getTracks().forEach((t) => t.stop());
+      hideCamGuide();
+      window.location.reload();
+    } catch (err) {
+      const p = camGuide?.querySelector("p");
+      if (p) {
+        p.textContent =
+          err && err.name === "NotAllowedError"
+            ? "权限被拒绝了。请点地址栏的锁形图标 → 摄像头 → 允许，然后刷新。"
+            : "仍然无法获取摄像头：" + (err?.name || "未知错误") + "。可以先切换到「演示人像」。";
+      }
+    }
+  });
+
+  // 用户主动点「实时摄像头」时才尝试，失败就引导
+  document.getElementById("srcCamBtn")?.addEventListener("click", () => {
+    setTimeout(() => {
+      if (camGuide && !camGuide.hasAttribute("hidden")) return;
+      const v = document.querySelector(".viewfinder video");
+      if (v && (v.readyState === 0 || v.videoWidth === 0)) showCamGuide();
+    }, 1200);
+  });
+});
+
+/* =========================================================================
+ * 自定义确认弹层
+ *
+ * 用法：
+ *   const ok = await sheetConfirm({
+ *     title: "要保留这张吗",
+ *     desc: "确定会存进相册，取消则回到实时预览",
+ *     okText: "保存",
+ *     cancelText: "作废",
+ *   });
+ *
+ * 相比浏览器原生 confirm 的好处：
+ *   · 样式统一，不会被系统默认样式拉低观感
+ *   · 按钮可以写中文语境（"保存 / 作废" 而不是 "确定 / 取消"）
+ *   · 支持多个按钮（三级确认里"虚化 / 仍要删除 / 取消"三选一）
+ * ========================================================================= */
+window.sheetConfirm = function sheetConfirm(options = {}) {
+  const {
+    title = "提示",
+    desc = "",
+    okText = "确定",
+    cancelText = "取消",
+    danger = false,
+    extra = null, // { text, value }：第三个按钮
+  } = options;
+
+  return new Promise((resolve) => {
+    const mask = document.getElementById("sheet");
+    const elTitle = document.getElementById("sheetTitle");
+    const elDesc = document.getElementById("sheetDesc");
+    const elActions = document.getElementById("sheetActions");
+    if (!mask || !elActions) {
+      // 兜底：弹层没加载就用原生
+      resolve(window.confirm(`${title}\n\n${desc}`));
+      return;
+    }
+
+    elTitle.textContent = title;
+    elDesc.textContent = desc;
+
+    const close = (value) => {
+      mask.setAttribute("hidden", "");
+      elActions.innerHTML = "";
+      resolve(value);
+    };
+
+    const mk = (text, cls, value) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "sheet-btn " + cls;
+      b.textContent = text;
+      b.addEventListener("click", () => close(value), { once: true });
+      return b;
+    };
+
+    elActions.innerHTML = "";
+    elActions.appendChild(mk(okText, danger ? "danger" : "primary", "ok"));
+    if (extra) elActions.appendChild(mk(extra.text, "ghost", extra.value));
+    elActions.appendChild(mk(cancelText, "ghost", "cancel"));
+
+    mask.removeAttribute("hidden");
+  });
+};

@@ -2340,3 +2340,773 @@ body.clean .topbar .brand { opacity: 0.78; }
   animation: none;
   background: #ff9b9b;
 }
+
+
+/* ============================================================
+   手机全屏布局（追加层，覆盖上面的固定尺寸规则）
+
+   目标：整屏是画面，界面元素尽量少、尽量小、能收就收。
+   原则：不删任何功能，只是把不常用的收进抽屉和折叠区。
+   ============================================================ */
+
+/* ---- 1. 页面本体：去掉滚动，铺满视口 ---- */
+html, body {
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- 2. 取景舞台全屏 ---- */
+.stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.camera-body {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: #0a0c12;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 取景框吃满剩余空间，不再锁 4:3 */
+.viewfinder {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.viewfinder canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* ---- 3. 底部操作坞：默认只留三个主按钮 ---- */
+.dock {
+  flex: 0 0 auto;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: rgba(12, 14, 20, 0.94);
+  backdrop-filter: blur(14px);
+  border-radius: 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.dock-console {
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+/* 折叠态：隐藏模式切换、非主按钮、脚注 */
+.dock.is-collapsed .mode-strip,
+.dock.is-collapsed .ctl,
+.dock.is-collapsed .camera-footnote {
+  display: none;
+}
+
+/* 展开态：正常显示，但底部栏变紧凑 */
+.dock:not(.is-collapsed) .camera-controls {
+  flex-wrap: wrap;
+}
+
+.camera-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ---- 4. 三个主按钮放大，拇指够得到 ---- */
+#dockMicBtn,
+#editBtn {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#shutterBtn {
+  width: 66px;
+  height: 66px;
+  flex: 0 0 auto;
+}
+
+/* ---- 5. 悬浮工具条：参数开关 + 折叠开关 ---- */
+.float-tools {
+  position: fixed;
+  top: calc(8px + env(safe-area-inset-top, 0px));
+  right: 10px;
+  display: flex;
+  gap: 8px;
+  z-index: 26;
+}
+
+.float-chip {
+  height: 34px;
+  min-width: 52px;
+  padding: 0 12px;
+  border-radius: 17px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(10, 12, 18, 0.62);
+  backdrop-filter: blur(10px);
+  color: #eef2f6;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.float-chip:active {
+  transform: scale(0.95);
+}
+
+.float-chip.on {
+  background: rgba(143, 227, 176, 0.9);
+  color: #0e2318;
+  border-color: transparent;
+}
+
+/* ---- 6. 底部抽屉：滤镜 + 参数 + 更多 ---- */
+.drawer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  max-height: 62dvh;
+  overflow-y: auto;
+  padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+  background: rgba(14, 17, 24, 0.97);
+  backdrop-filter: blur(18px);
+  border-radius: 18px 18px 0 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45);
+  animation: drawerUp 0.22s ease-out;
+}
+
+.drawer[hidden] {
+  display: none;
+}
+
+@keyframes drawerUp {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 10px;
+}
+
+.drawer-title {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #dfe7ef;
+}
+
+.drawer-close {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfd8e3;
+  font-size: 12px;
+}
+
+.drawer-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 抽屉里的滤镜：横向滚动，一行放下 */
+.drawer-body .filter-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 2px 0 8px;
+  scrollbar-width: none;
+  flex-wrap: nowrap;
+}
+
+.drawer-body .filter-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.drawer-body .filter-pill {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+/* 抽屉里的参数：两列网格，不用横向挤 */
+.drawer-body .tune-bar {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0;
+}
+
+.drawer-body .tune-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.drawer-body .tune-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 17px;
+  flex: 0 0 auto;
+}
+
+.drawer-body .tune-label {
+  font-size: 13px;
+  flex: 1 1 auto;
+  text-align: center;
+}
+
+/* 抽屉里的指令输入 */
+.drawer-body .cmd-panel {
+  position: static;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+/* ---- 7. 处理进度浮层 ---- */
+.busy-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(6, 8, 12, 0.42);
+  backdrop-filter: blur(2px);
+  pointer-events: none;
+}
+
+.busy-overlay[hidden] {
+  display: none;
+}
+
+.busy-spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #8fe3b0;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.busy-text {
+  font-size: 13.5px;
+  color: #eef2f6;
+  background: rgba(0, 0, 0, 0.62);
+  padding: 7px 16px;
+  border-radius: 16px;
+}
+
+/* ---- 8. 编辑模式：四周描边，一眼看出「冻住了」 ---- */
+.viewfinder.is-frozen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid rgba(255, 92, 92, 0.75);
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 19;
+  animation: frozenPulse 2.2s ease-in-out infinite;
+}
+
+@keyframes frozenPulse {
+  0%, 100% { border-color: rgba(255, 92, 92, 0.45); }
+  50%      { border-color: rgba(255, 92, 92, 0.9); }
+}
+
+/* ---- 9. 自定义确认弹层（替代浏览器 confirm） ---- */
+.sheet-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(4, 6, 10, 0.62);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: maskIn 0.16s ease-out;
+}
+
+.sheet-mask[hidden] {
+  display: none;
+}
+
+@keyframes maskIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.sheet {
+  width: 100%;
+  max-width: 460px;
+  margin: 0 10px calc(12px + env(safe-area-inset-bottom, 0px));
+  padding: 20px 18px 16px;
+  border-radius: 20px;
+  background: rgba(20, 24, 32, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  animation: sheetUp 0.22s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes sheetUp {
+  from { transform: translateY(24px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+.sheet-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #f2f6fa;
+  margin-bottom: 8px;
+}
+
+.sheet-desc {
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: #b9c4d2;
+  white-space: pre-line;
+  margin-bottom: 18px;
+}
+
+.sheet-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.sheet-btn {
+  height: 46px;
+  border-radius: 13px;
+  border: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sheet-btn.primary {
+  background: #8fe3b0;
+  color: #0e2318;
+}
+
+.sheet-btn.danger {
+  background: rgba(255, 92, 92, 0.16);
+  color: #ff9b9b;
+  border: 1px solid rgba(255, 92, 92, 0.32);
+}
+
+.sheet-btn.ghost {
+  background: rgba(255, 255, 255, 0.07);
+  color: #cfd8e3;
+}
+
+/* ---- 10. 摄像头未授权引导 ---- */
+.cam-guide {
+  position: absolute;
+  inset: 0;
+  z-index: 32;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 28px;
+  text-align: center;
+  background: #0c0f16;
+  color: #cfd8e3;
+}
+
+.cam-guide[hidden] {
+  display: none;
+}
+
+.cam-guide h3 {
+  font-size: 16px;
+  color: #eef2f6;
+}
+
+.cam-guide p {
+  font-size: 13.5px;
+  line-height: 1.7;
+  max-width: 300px;
+}
+
+.cam-guide button {
+  height: 44px;
+  padding: 0 28px;
+  border-radius: 22px;
+  border: none;
+  background: #8fe3b0;
+  color: #0e2318;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ---- 11. 桌面端：不铺满，保持居中 ---- */
+@media (min-width: 900px) {
+  .camera-body {
+    max-width: 760px;
+    margin: 0 auto;
+    border-radius: 22px;
+    overflow: hidden;
+  }
+  .viewfinder {
+    border-radius: 0;
+  }
+  .drawer {
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 760px;
+    border-radius: 18px 18px 0 0;
+  }
+}
+
+
+/* ============================================================
+   第二轮清理：去掉画面上的杂物
+   ============================================================ */
+
+/* hidden 属性必须真的隐藏——之前 .hud-top 有 hidden 却仍显示，
+   是因为它的 display:flex 覆盖了浏览器默认的 [hidden]{display:none} */
+[hidden] {
+  display: none !important;
+}
+
+/* 右侧 B/S 刻度尺：开发期用来看实际系数，界面上不需要 */
+.meters {
+  display: none !important;
+}
+
+/* 四角对焦框：太抢眼，弱化成很淡的装饰 */
+.corner {
+  opacity: 0.18;
+}
+
+/* ---- 顶部栏压扁 ---- */
+.topbar {
+  padding: 6px 10px;
+  min-height: 0;
+  gap: 8px;
+}
+
+.topbar .brand-sub,
+.topbar .brand-badge {
+  display: none;
+}
+
+.brand-text {
+  font-size: 13px;
+}
+
+/* 隐藏两个开发用按钮（实时分析、自测台），保留纯净模式 */
+#toggleAutoMockBtn,
+#togglePanelBtn {
+  display: none !important;
+}
+
+/* 主题切换缩小成纯色点，去掉文字 */
+.theme-switcher {
+  padding: 3px;
+  gap: 4px;
+}
+
+.theme-pill {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.theme-pill .theme-name {
+  display: none;
+}
+
+/* ---- 悬浮工具条移到 dock 上方，别跟顶部挤 ---- */
+.float-tools {
+  position: static;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 0 6px;
+  order: -1;
+}
+
+.float-chip {
+  height: 30px;
+  min-width: 62px;
+  font-size: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* dock 改成纵向：上面工具条，下面主按钮 */
+.dock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---- 底部主按钮：图标放大 ---- */
+#dockMicBtn,
+#editBtn {
+  width: 50px;
+  height: 50px;
+  font-size: 23px;
+  line-height: 1;
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.13);
+}
+
+#shutterBtn {
+  width: 68px;
+  height: 68px;
+}
+
+/* 取景框底部留白，避免按钮压住画面 */
+.viewfinder {
+  margin-bottom: 0;
+}
+
+/* 处理中的遮罩挂到 edit-layer 上（内部已加 busy 类） */
+.edit-layer.busy::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 33;
+  background: rgba(6, 8, 12, 0.34);
+  backdrop-filter: blur(1.5px);
+}
+
+.edit-layer.busy::after {
+  content: "处理中…";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 34;
+  transform: translate(-50%, -50%);
+  padding: 10px 20px;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.74);
+  color: #eef2f6;
+  font-size: 13.5px;
+  letter-spacing: 0.02em;
+}
+
+/* ---- 布局保险：明确每个直接子项的 flex 行为 ---- */
+body > .topbar { flex: 0 0 auto; }
+body > .stage  { flex: 1 1 auto; min-height: 0; }
+body > .dock   { flex: 0 0 auto; }
+body > .test-panel { flex: 0 0 auto; }
+
+/* 顶栏内部不要被拉伸 */
+.topbar {
+  flex: 0 0 auto;
+  height: auto;
+  max-height: 56px;
+}
+
+/* 工具条在 dock 内，纵向排布 */
+.dock .float-tools {
+  position: static;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 0 4px;
+}
+
+/* AI 实测值条：开发期用的，界面上不留 */
+.measure-strip,
+#measureStrip {
+  display: none !important;
+}
+
+/* ============================================================
+   第三轮：画面比例与按钮细节
+   ============================================================ */
+
+/* 演示图是竖构图，取景框也是竖的，用 contain 保证不裁掉脸；
+   多出来的空间用深色填充，比放大裁切好看 */
+.viewfinder canvas {
+  object-fit: contain !important;
+  background: #0a0c12;
+}
+
+/* 底部主按钮：emoji 图标统一放大 */
+.dock #dockMicBtn,
+.dock #editBtn {
+  width: 52px !important;
+  height: 52px !important;
+  font-size: 26px !important;
+  line-height: 1 !important;
+  padding: 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: rgba(255, 255, 255, 0.1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #eef2f6;
+}
+
+/* 三个主按钮等距，快门居中略大 */
+.camera-controls {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-evenly !important;
+  gap: 14px !important;
+  padding: 6px 18px 2px !important;
+}
+
+#shutterBtn {
+  width: 70px !important;
+  height: 70px !important;
+  flex: 0 0 auto !important;
+}
+
+/* 四角对焦框再淡一点，几乎看不见 */
+.corner {
+  opacity: 0.1 !important;
+}
+
+/* 底部按钮内的 SVG 图标 */
+.dock #dockMicBtn .ctl-icon,
+.dock #editBtn .ctl-icon {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dock #dockMicBtn svg,
+.dock #editBtn svg {
+  width: 24px;
+  height: 24px;
+  stroke: #eef2f6;
+  fill: none;
+}
+
+/* ============================================================
+   第四轮：顶栏残留 + 快门居中
+   ============================================================ */
+
+/* 通信状态胶囊：开发期看连接用的，界面上不留（连接失败会有 toast） */
+.status-pill,
+#transportStatusPill {
+  display: none !important;
+}
+
+/* 三个主按钮等距排列，快门严格居中 */
+.camera-controls {
+  display: grid !important;
+  grid-template-columns: 1fr auto 1fr !important;
+  align-items: center !important;
+  justify-items: center !important;
+  gap: 10px !important;
+  padding: 4px 10px 2px !important;
+  width: 100% !important;
+}
+
+/* 左边那组（编辑 + 语音）靠右贴住快门 */
+.camera-controls > .control-group:first-child {
+  justify-self: end !important;
+  display: flex !important;
+  gap: 10px !important;
+}
+
+/* 右边那组折叠时为空，占位即可 */
+.camera-controls > .control-group:last-child {
+  justify-self: start !important;
+  display: flex !important;
+  gap: 8px !important;
+}
+
+/* 折叠态下，左边只显示语音和编辑，顺序调整为「语音 编辑」 */
+.dock.is-collapsed .camera-controls > .control-group:first-child {
+  flex-direction: row-reverse;
+}
+
+/* ============================================================
+   第五轮：抽屉高度 + 顶栏底色
+   ============================================================ */
+
+/* 抽屉要能完整放下 11 个滤镜 + 5 组参数，高度给足 */
+.drawer {
+  max-height: 74dvh;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+}
+
+.drawer-body {
+  padding-bottom: 4px;
+}
+
+/* 顶栏用接近不透明的底，避免下方装饰透出形成突兀色块 */
+.topbar {
+  background: rgba(240, 245, 232, 0.97) !important;
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* 深色主题时顶栏底色跟着变，避免亮色块突兀 */
+[data-theme="noir"] .topbar {
+  background: rgba(14, 16, 22, 0.97) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 抽屉里最后一组参数不要贴着底边 */
+.drawer-body .tune-bar .tune-group:last-child {
+  margin-bottom: 2px;
+}
+
+/* 抽屉底部留白，避免最后一行贴着边缘像被裁切 */
+.drawer-body .tune-bar {
+  padding-bottom: 10px !important;
+}
