@@ -2814,3 +2814,11 @@ window.sheetConfirm = function sheetConfirm(options = {}) {
     mask.removeAttribute("hidden");
   });
 };
+
+
+/* 底部脚注里的分辨率跟随实际画布，避免写死旧值误导 */
+window.addEventListener("load", () => {
+  const el = document.getElementById("resolutionInfo");
+  const cv = document.getElementById("previewCanvas");
+  if (el && cv) el.textContent = `${cv.width} × ${cv.height}`;
+});

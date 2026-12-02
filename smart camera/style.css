@@ -3110,3 +3110,40 @@ body > .test-panel { flex: 0 0 auto; }
 .drawer-body .tune-bar {
   padding-bottom: 10px !important;
 }
+
+/* ============================================================
+   第六轮：展开态换行 + 细节
+   ============================================================ */
+
+/* 展开时按钮多，必须换行，否则复位被挤出屏幕 */
+.dock:not(.is-collapsed) .camera-controls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 8px 10px !important;
+  padding: 6px 8px 2px !important;
+}
+
+/* 展开态下快门仍然要大，但不独占一行 */
+.dock:not(.is-collapsed) #shutterBtn {
+  width: 58px !important;
+  height: 58px !important;
+}
+
+/* 来源切换条在展开态下居中排布 */
+.dock:not(.is-collapsed) .mode-strip {
+  display: flex !important;
+  justify-content: center !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin: 0 auto 4px !important;
+}
+
+/* 底部脚注（分辨率）压低存在感 */
+.camera-footnote {
+  font-size: 10px !important;
+  opacity: 0.45;
+  text-align: center;
+  padding-top: 2px;
+}
