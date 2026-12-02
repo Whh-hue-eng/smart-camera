@@ -1566,8 +1566,8 @@ function bindEvents() {
 
   /** 语音触发的修图：背景虚化 / 按方位删人 / 其余引导用户点选 */
   async function runVoiceEdit(cmd) {
-    if (!confirmEnterEdit()) return;
-    enterEditMode();
+    if (!(await confirmEnterEdit())) return;
+    await enterEditMode();
     await new Promise((r) => setTimeout(r, 260));
 
     const imageB64 = currentFrameB64();
@@ -1604,19 +1604,23 @@ function bindEvents() {
         // 面积超阈值时，用弹窗问「改虚化还是仍要去掉」
         if (res && res.need_choice) {
           const pct = res.mask_ratio ? (res.mask_ratio * 100).toFixed(0) : "?";
-          const goOn = window.confirm(
-            `红色这块是要处理的区域（「${cmd.target}」，占画面 ${pct}%）。\n\n` +
-            `确定 = 继续处理\n取消 = 重新选` +
-            (Number(pct) > 8 ? "\n\n（超过 8%，下一步会问你要不要改虚化）" : "")
+          const goOn = await window.askYesNo(
+            "选中的是这块",
+            `红色区域占画面 ${pct}%。` +
+            (Number(pct) > 8 ? "\n面积偏大，下一步会问你要不要改成虚化。" : ""),
+            "继续",
+            "重选"
           );
           if (!goOn) {
             applyEditedImage(editSnapshot);
             setEditHint(EDIT_BANNER);
             return;
           }
-          const useBlur = window.confirm(
-            (res.message || "这块面积较大。") +
-            "\n\n直接 P 掉效果通常不好。\n确定 = 改用虚化\n取消 = 仍然 P 掉"
+          const useBlur = await window.askYesNo(
+            "这块有点大",
+            (res.message || "选中面积较大。") + "\n\n直接 P 掉容易留灰块，虚化更自然。",
+            "改用虚化",
+            "仍要 P 掉"
           );
           res = await postJSON("/edit_auto", {
             image: imageB64,
@@ -1634,8 +1638,11 @@ function bindEvents() {
         }
 
         if (res && res.ok && res.image) {
-          const goOn = window.confirm(
-            "红色这块是要处理的区域，继续吗？\n\n确定 = 继续处理\n取消 = 重新选"
+          const goOn = await window.askYesNo(
+            "选中的是这块",
+            "确认红色区域就是要处理的地方吗？",
+            "继续",
+            "重选"
           );
           if (!goOn) {
             applyEditedImage(editSnapshot);
@@ -1681,10 +1688,12 @@ function bindEvents() {
         }
         if (res && res.preview) {
           const pct = res.mask_ratio ? (res.mask_ratio * 100).toFixed(0) : "?";
-          const goOn = window.confirm(
-            `红色这块是要处理的区域（「${cmd.target}」，占画面 ${pct}%）。\n\n` +
-            `确定 = 继续处理\n取消 = 重新选` +
-            (Number(pct) > 8 ? "\n\n（超过 8%，下一步会问你要不要改虚化）" : "")
+          const goOn = await window.askYesNo(
+            "选中的是这块",
+            `红色区域占画面 ${pct}%。` +
+            (Number(pct) > 8 ? "\n面积偏大，下一步会问你要不要改成虚化。" : ""),
+            "继续",
+            "重选"
           );
           if (!goOn) {
             applyEditedImage(editSnapshot);
@@ -1693,9 +1702,11 @@ function bindEvents() {
           }
         }
         if (res && res.need_choice) {
-          const useBlur = window.confirm(
-            (res.message || "这块面积较大。") +
-            "\n\n直接 P 掉效果通常不好。\n确定 = 改用虚化\n取消 = 仍然 P 掉"
+          const useBlur = await window.askYesNo(
+            "这块有点大",
+            (res.message || "选中面积较大。") + "\n\n直接 P 掉容易留灰块，虚化更自然。",
+            "改用虚化",
+            "仍要 P 掉"
           );
           res = await postJSON("/edit_auto", {
             image: imageB64,
@@ -1895,22 +1906,21 @@ function bindEvents() {
    * 让用户知道「接下来画面会停住，而且回不到实时」，避免他以为卡了。
    * 只在第一次弹完整说明，之后不再打扰。
    */
-  function confirmEnterEdit() {
+  async function confirmEnterEdit() {
     if (editIntroShown) return true;
-    const ok = window.confirm(
-      "即将暂停画面，进入编辑模式\n\n" +
-      "· 建议先把亮度、滤镜、姿势调好\n" +
-      "· 编辑后的画面无法回到实时预览\n" +
-      "· 每次修改会自动存进相册\n\n" +
-      "继续吗？"
+    const ok = await window.askYesNo(
+      "进入编辑模式",
+      "画面即将暂停。\n\n· 建议先把亮度、滤镜、姿势调好\n· 编辑后的画面无法回到实时预览\n· 每次修改会存进相册",
+      "继续",
+      "先不"
     );
     if (ok) editIntroShown = true;
     return ok;
   }
 
-  function enterEditMode() {
+  async function enterEditMode() {
     if (!rawCanvas.width) { showToast("先让画面有内容"); return; }
-    if (!confirmEnterEdit()) return;
+    if (!(await confirmEnterEdit())) return;
     // 冻结当前帧，后续都在这一帧上改
     prevSourceMode = state.sourceMode;
     editSnapshot = rawCanvas.toDataURL("image/jpeg", 0.92);
@@ -1935,13 +1945,14 @@ function bindEvents() {
     state.sourceMode = prevSourceMode || "camera";
   }
 
-  function leaveEditMode() {
+  async function leaveEditMode() {
     // 有改过 → 问要不要留这张；没改过 → 直接退出
     if (currentEditResult) {
-      const keep = window.confirm(
-        "要保留这张修改后的图吗？\n\n" +
-        "确定 = 保存并结束\n" +
-        "取消 = 返回实时，这张作废"
+      const keep = await window.askYesNo(
+        "这张要保存吗",
+        "保存后存进相册，返回实时预览。\n不保存则这张作废。",
+        "保存",
+        "作废"
       );
       if (keep) {
         saveToAlbum(currentEditResult);
@@ -1960,10 +1971,10 @@ function bindEvents() {
   }
 
   if (editBtn) {
-    editBtn.addEventListener("click", () => {
+    editBtn.addEventListener("click", async () => {
       const open = editLayer.hasAttribute("hidden");
-      if (open) enterEditMode();
-      else leaveEditMode();
+      if (open) await enterEditMode();
+      else await leaveEditMode();
     });
   }
 
@@ -2019,10 +2030,12 @@ function bindEvents() {
       });
 
       if (res.need_choice) {
-        const useBlur = window.confirm(
-          (res.advice || "这块面积较大。") +
-          "\n\n直接 P 掉效果通常不好（容易留灰块）。\n" +
-          "确定 = 改用虚化（更自然）\n取消 = 仍然 P 掉"
+        const useBlur = await window.askYesNo(
+          "这块有点大",
+          (res.advice || "选中面积较大。") +
+          "\n\n直接 P 掉容易留灰块，虚化会自然得多。",
+          "改用虚化",
+          "仍要 P 掉"
         );
         setEditHint(useBlur ? "正在虚化…" : "正在去掉…");
         res = await postJSON("/edit", {
@@ -2161,9 +2174,11 @@ function bindEvents() {
         await new Promise((r) => setTimeout(r, 420));
 
         const ratioPct = (seg.area_ratio * 100).toFixed(0);
-        const goOn = window.confirm(
-          `红色这块是要处理的区域（占画面 ${ratioPct}%）\n\n` +
-          `确定 = 继续处理\n取消 = 重新选`
+        const goOn = await window.askYesNo(
+          "选中的是这块",
+          `红色区域占画面 ${ratioPct}%。` + (Number(ratioPct) > 8 ? "\n面积偏大，下一步会问要不要改虚化。" : ""),
+          "继续",
+          "重选"
         );
         if (!goOn) {
           applyEditedImage(editSnapshot);   // 还原成原图
@@ -2181,9 +2196,11 @@ function bindEvents() {
         });
 
         if (res.need_choice) {
-          const useBlur = window.confirm(
-            (res.advice || "这块面积较大，填起来可能不自然。") +
-            "\n\n点「确定」用虚化（更自然），点「取消」仍然去掉（可能留痕）"
+          const useBlur = await window.askYesNo(
+            "这块有点大",
+            (res.advice || "选中面积较大。") + "\n\n直接 P 掉容易留灰块，虚化更自然。",
+            "改用虚化",
+            "仍要 P 掉"
           );
           setEditHint(useBlur ? "正在虚化…" : "正在去掉…");
           res = await postJSON("/edit", {
@@ -2220,8 +2237,11 @@ function bindEvents() {
       if (drawActions) drawActions.setAttribute("hidden", "");
 
       // 画布上就是用户圈的区域，先确认再执行
-      const goOn = window.confirm(
-        "红色这块是你圈的区域。\n\n确定 = 继续处理\n取消 = 重画"
+      const goOn = await window.askYesNo(
+        "圈的是这块吗",
+        "红色区域是你画的。确认处理，或者擦掉重画。",
+        "处理",
+        "重画"
       );
       if (!goOn) {
         dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
@@ -2767,6 +2787,12 @@ window.addEventListener("load", () => {
  *   · 按钮可以写中文语境（"保存 / 作废" 而不是 "确定 / 取消"）
  *   · 支持多个按钮（三级确认里"虚化 / 仍要删除 / 取消"三选一）
  * ========================================================================= */
+/* 把 sheetConfirm 包成「是/否」的便捷形式，替换原来的 window.confirm */
+window.askYesNo = async function askYesNo(title, desc, okText = "确定", cancelText = "取消", danger = false) {
+  const r = await window.sheetConfirm({ title, desc, okText, cancelText, danger });
+  return r === "ok";
+};
+
 window.sheetConfirm = function sheetConfirm(options = {}) {
   const {
     title = "提示",
