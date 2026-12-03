@@ -40,6 +40,40 @@ def find_image(pattern: str) -> Path:
     raise SystemExit(f"找不到图片：{pattern}")
 
 
+
+
+def make_compare(src_img: Image.Image, up_img: Image.Image, out_path: Path, box_ratio=(0.3, 0.25, 0.7, 0.75)):
+    """把原图和超分结果的同一个区域并排拼起来。
+
+    为什么需要这个：5120×3840 的图在手机上看不出来，
+    只有把同一块局部放大到同样大小并排，眼睛才能比较。
+    """
+    w, h = src_img.size
+    box = (
+        int(w * box_ratio[0]), int(h * box_ratio[1]),
+        int(w * box_ratio[2]), int(h * box_ratio[3]),
+    )
+    a = src_img.crop(box)
+
+    sx, sy = up_img.width / w, up_img.height / h
+    b = up_img.crop((
+        int(box[0] * sx), int(box[1] * sy),
+        int(box[2] * sx), int(box[3] * sy),
+    ))
+
+    # 两边都缩到同样高度，保证可比
+    H = 520
+    a = a.resize((max(1, int(a.width * H / a.height)), H), Image.LANCZOS)
+    b = b.resize((max(1, int(b.width * H / b.height)), H), Image.LANCZOS)
+
+    gap = 10
+    canvas = Image.new("RGB", (a.width + b.width + gap, H), (18, 20, 26))
+    canvas.paste(a, (0, 0))
+    canvas.paste(b, (a.width + gap, 0))
+    canvas.save(out_path, "JPEG", quality=95)
+    return out_path
+
+
 def call(api: str, img: Image.Image, op: str, scale: int = 4, timeout: int = 180):
     buf = io.BytesIO()
     img.save(buf, "JPEG", quality=92)
@@ -92,6 +126,12 @@ def run_one(api: str, src: Path, img: Image.Image, op: str, scale: int, out_suff
     print(f"结果: {out}")
     print(f"尺寸: {img.size[0]}×{img.size[1]}  →  {result.size[0]}×{result.size[1]}")
     print(f"大小: {out.stat().st_size // 1024} KB")
+
+    if op == "upscale":
+        cmp_path = Path("samples/test") / f"_enh_compare_x{scale}.jpg"
+        make_compare(img, result, cmp_path)
+        print(f"对比图: {cmp_path}")
+        print("  ← 左边原图局部，右边超分局部，同一块地方")
     return True
 
 
