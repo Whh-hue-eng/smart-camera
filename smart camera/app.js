@@ -1142,10 +1142,13 @@ function bindEvents() {
 
   // 平滑过渡开关
   const smoothBtn = document.getElementById("smoothBtn");
-  smoothBtn.addEventListener("click", () => {
+  // 平滑按钮从底部挪进了「更多」面板，标签 class 从 .ctl-label 变成 .more-item-label
+  smoothBtn?.addEventListener("click", () => {
     state.smoothTransition = !state.smoothTransition;
-    smoothBtn.classList.toggle("btn-active", state.smoothTransition);
-    smoothBtn.querySelector(".ctl-label").textContent = `平滑：${state.smoothTransition ? "开" : "关"}`;
+    smoothBtn.classList.toggle("active", state.smoothTransition);
+    const lbl = smoothBtn.querySelector(".ctl-label") || smoothBtn.querySelector(".more-item-label");
+    if (lbl) lbl.textContent = `平滑 ${state.smoothTransition ? "开" : "关"}`;
+    showToast(state.smoothTransition ? "平滑已开" : "平滑已关");
   });
 
   // 恢复 1.0 / 1.0
@@ -2465,6 +2468,22 @@ function bindEvents() {
   document.getElementById("clearLogBtn").addEventListener("click", () => {
     document.getElementById("logBox").innerHTML = "";
   });
+
+  // 把这一层的作用域内的工具暴露出去，供文件末尾的出片逻辑使用。
+  // 注意：这些函数定义在 bindEvents 内部，放在 init 里是访问不到的。
+  window.__cam = {
+    currentFrameB64,
+    applyEditedImage,
+    postJSON,
+    setEditHint,
+    showToast,
+    get editBusy() { return editBusy; },
+    set editBusy(v) { editBusy = v; },
+    get currentEditResult() { return currentEditResult; },
+    set currentEditResult(v) { currentEditResult = v; },
+    EDIT_BANNER,
+    editLayer,
+  };
 }
 
 /* =========================================================================
@@ -2636,20 +2655,6 @@ function init() {
   addLog("开始连接后端：未连上时会每 1.5 秒自动重试", "info");
   WsClient.connect();
 
-  // 把内部工具暴露给文件末尾的出片逻辑用（避免把 init 拆开）
-  window.__cam = {
-    currentFrameB64,
-    applyEditedImage,
-    postJSON,
-    setEditHint,
-    showToast,
-    get editBusy() { return editBusy; },
-    set editBusy(v) { editBusy = v; },
-    get currentEditResult() { return currentEditResult; },
-    set currentEditResult(v) { currentEditResult = v; },
-    EDIT_BANNER,
-    editLayer,
-  };
 }
 
 window.addEventListener("load", init);
