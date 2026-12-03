@@ -118,7 +118,7 @@ def run_one(api: str, src: Path, img: Image.Image, op: str, scale: int, out_suff
         print("没有返回图片")
         return False
 
-    out = Path("samples/test") / f"_enh_{out_suffix}.jpg"
+    out = Path("samples/test") / f"_enh_{src.stem[:8]}_{out_suffix}.jpg"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(base64.b64decode(d["image"]))
 
@@ -128,7 +128,7 @@ def run_one(api: str, src: Path, img: Image.Image, op: str, scale: int, out_suff
     print(f"大小: {out.stat().st_size // 1024} KB")
 
     if op == "upscale":
-        cmp_path = Path("samples/test") / f"_enh_compare_x{scale}.jpg"
+        cmp_path = Path("samples/test") / f"_cmp_{src.stem[:8]}_x{scale}.jpg"
         make_compare(img, result, cmp_path)
         print(f"对比图: {cmp_path}")
         print("  ← 左边原图局部，右边超分局部，同一块地方")
