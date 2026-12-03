@@ -6,7 +6,7 @@
   <meta name="description" content="智慧相机 AI 实时拍摄辅助前端原型与联调自测台，内置蓝天白云、抹茶暖棕、富士森系、曜石黑金四套主题。" />
   <meta name="theme-color" content="#ecf4e4" id="metaThemeColor" />
   <title>智慧相机 AI 实时拍摄辅助 · 四季光影摄影台</title>
-  <link rel="stylesheet" href="style.css?v=20261204b" />
+  <link rel="stylesheet" href="style.css?v=20261204c" />
 </head>
 <body>
   <!--
@@ -288,8 +288,11 @@
 
           <!-- 左下角：对比原图（半透明，尽量不挡画面） -->
           <button id="compareBtn" class="corner-btn compare-float" type="button" title="点击切换：查看原图 / 调整后（C）">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M12 5v14" /><path d="M12 5h6A3 3 0 0 1 21 8v8a3 3 0 0 1-3 3h-6z" class="fill" /></svg></span>
-              <span class="ctl-label">对比原图</span>
+              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.5" y="8.5" width="11" height="11" rx="2.2" />
+                <rect x="9.5" y="3.5" width="11" height="11" rx="2.2" />
+              </svg></span>
+              <span class="ctl-label">对比</span>
             </button>
           <!-- 右下角悬浮工具：更多（三点） + 翻转摄像头 -->
           <button class="flip-btn more-float" id="moreBtn" type="button" title="更多功能" aria-expanded="false" aria-label="更多功能">
@@ -611,6 +614,6 @@ window.addEventListener("unhandledrejection", (e) => {
   window.__errors.push("Promise: " + (e.reason && e.reason.message ? e.reason.message : e.reason));
 });
 </script>
-  <script src="app.js?v=20261204b"></script>
+  <script src="app.js?v=20261204c"></script>
 </body>
 </html>

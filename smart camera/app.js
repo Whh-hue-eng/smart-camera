@@ -2483,6 +2483,19 @@ function bindEvents() {
     set currentEditResult(v) { currentEditResult = v; },
     EDIT_BANNER,
     editLayer,
+    getSourceMode: () => state.sourceMode,
+    restoreSource(mode) {
+      if (mode === "camera") {
+        startCamera();
+      } else if (mode === "demo") {
+        loadDemoImage();
+      } else {
+        // upload 模式没法还原原图（已被处理结果覆盖），退回摄像头更合理
+        if (navigator.mediaDevices?.getUserMedia) startCamera();
+        else loadDemoImage();
+      }
+      updateSourceButtons();
+    },
   };
 }
 
@@ -2995,6 +3008,8 @@ window.addEventListener("load", () => {
  * ========================================================================= */
 (function () {
   let resultImageB64 = null;
+  let resultMode = null;      // "face" / "upscale"
+  let prevSource = null;      // 处理前的画面来源，关闭时恢复
 
   const layer = () => document.getElementById("resultLayer");
   const body = () => document.getElementById("resultBody");
@@ -3014,6 +3029,17 @@ window.addEventListener("load", () => {
     const el = layer();
     if (el) el.setAttribute("hidden", "");
     resultImageB64 = null;
+
+    // 修脸会替换画面，关掉结果层等于「不保存」，应该退回到处理前的画面
+    if (resultMode === "face" && prevSource) {
+      const cam = window.__cam;
+      if (cam) {
+        cam.restoreSource?.(prevSource);
+        cam.showToast("已取消，回到实时画面");
+      }
+    }
+    resultMode = null;
+    prevSource = null;
   }
 
   /** 把同一块区域从两张图里裁出来，画到等高的 canvas 上 */
@@ -3147,6 +3173,10 @@ window.addEventListener("load", () => {
       cam.showToast("画面还没准备好");
       return;
     }
+
+    // 记下当前画面来源，修脸替换后要能退回去
+    prevSource = cam.getSourceMode?.() || null;
+    resultMode = op;
 
     cam.editBusy = true;
 
