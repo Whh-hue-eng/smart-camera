@@ -127,16 +127,28 @@ do_start() {
 do_stop() {
   local pid
   pid="$(listener_pid)"
-  if [ -z "$pid" ]; then
-    echo -e "${Y}本来就没在跑${N}"
-    return 0
+
+  # 不能只靠 ss 抓 PID：容器里经常抓不到，会误判成「没在跑」，
+  # 结果旧进程一直活着，restart 等于没重启。所以用 pkill 兜底。
+  if [ -n "$pid" ]; then
+    echo "停止进程 $pid …"
+    kill -9 "$pid" 2>/dev/null
   fi
-  echo "停止进程 $pid …"
-  kill -9 "$pid" 2>/dev/null
   pkill -9 -f "uvicorn $APP" 2>/dev/null
-  sleep 2
+
+  # 等端口真的释放
+  local i
+  for i in $(seq 1 10); do
+    sleep 1
+    if ! health_ok && [ -z "$(listener_pid)" ]; then
+      echo -e "${G}已停止${N}"
+      return 0
+    fi
+  done
+
   if health_ok; then
-    echo -e "${R}还在响应，可能还有别的进程${N}"
+    echo -e "${R}还在响应，可能还有别的进程占着端口${N}"
+    ss -lptn "sport = :$PORT" 2>/dev/null | tail -3
     return 1
   fi
   echo -e "${G}已停止${N}"
@@ -274,7 +286,7 @@ EOF
 case "${1:-}" in
   start)   do_start ;;
   stop)    do_stop ;;
-  restart) do_stop; sleep 1; do_start ;;
+  restart) do_stop && { sleep 1; do_start; } ;;
   status)  show_status ;;
   log)     do_log ;;
   check)   do_check ;;
