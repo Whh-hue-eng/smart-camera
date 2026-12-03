@@ -2704,17 +2704,34 @@ window.addEventListener("load", () => {
   }, true);
 
   // ---------- 2. 底部操作坞折叠 ----------
-  const dock = document.querySelector(".dock");
+  // 「更多」现在在取景框右下角，点它向上弹出一小片面板块（平滑 / 超分 / 修脸）
+  const moreSheet = document.getElementById("moreSheet");
   const moreBtn = document.getElementById("moreBtn");
 
-  moreBtn?.addEventListener("click", () => {
-    if (!dock) return;
-    const collapsed = dock.classList.toggle("is-collapsed");
-    // 只改文字标签，不要用 textContent 覆盖整个按钮（会把图标 SVG 一起删掉）
-    const moreLabel = moreBtn.querySelector(".ctl-label");
-    if (moreLabel) moreLabel.textContent = collapsed ? "更多" : "收起";
-    moreBtn.classList.toggle("on", !collapsed);
-    moreBtn.setAttribute("aria-expanded", String(!collapsed));
+  const setMoreSheet = (open) => {
+    if (!moreSheet || !moreBtn) return;
+    if (open) moreSheet.removeAttribute("hidden");
+    else moreSheet.setAttribute("hidden", "");
+    moreBtn.classList.toggle("on", open);
+    moreBtn.setAttribute("aria-expanded", String(open));
+  };
+
+  moreBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setMoreSheet(moreSheet?.hasAttribute("hidden"));
+  });
+
+  // 点别处收起
+  document.addEventListener("pointerdown", (e) => {
+    if (!moreSheet || moreSheet.hasAttribute("hidden")) return;
+    if (!moreSheet.contains(e.target) && !moreBtn?.contains(e.target)) {
+      setMoreSheet(false);
+    }
+  }, true);
+
+  // 点完任意一项就收起面板
+  moreSheet?.querySelectorAll(".more-item").forEach((btn) => {
+    btn.addEventListener("click", () => setMoreSheet(false));
   });
 
   // ---------- 3. 编辑模式：四周描边 ----------

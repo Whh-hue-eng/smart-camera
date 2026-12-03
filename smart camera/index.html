@@ -6,7 +6,7 @@
   <meta name="description" content="智慧相机 AI 实时拍摄辅助前端原型与联调自测台，内置蓝天白云、抹茶暖棕、富士森系、曜石黑金四套主题。" />
   <meta name="theme-color" content="#ecf4e4" id="metaThemeColor" />
   <title>智慧相机 AI 实时拍摄辅助 · 四季光影摄影台</title>
-  <link rel="stylesheet" href="style.css?v=20261203c" />
+  <link rel="stylesheet" href="style.css?v=20261203d" />
 </head>
 <body>
   <!--
@@ -286,7 +286,32 @@
             </div>
           </div>
 
-          <!-- 前后摄像头切换：悬浮在取景框右下角 -->
+          <!-- 右下角悬浮工具：更多（三点） + 翻转摄像头 -->
+          <button class="flip-btn more-float" id="moreBtn" type="button" title="更多功能" aria-expanded="false" aria-label="更多功能">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" />
+            </svg>
+          </button>
+          <div class="more-sheet" id="moreSheet" hidden>
+            <button class="more-item" id="smoothBtn" type="button">
+              <span class="more-item-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0c1.2-3 3-4 5-3" /></svg>
+              </span>
+              <span class="more-item-label">平滑</span>
+            </button>
+            <button class="more-item" id="upscaleBtn" type="button">
+              <span class="more-item-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 15v5h-5M9 4H4v5M15 20H20v-5" /><rect x="9" y="9" width="6" height="6" rx="1" /></svg>
+              </span>
+              <span class="more-item-label">超分</span>
+            </button>
+            <button class="more-item" id="faceBtn" type="button">
+              <span class="more-item-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M8.5 14c.9 1.4 2.1 2.1 3.5 2.1s2.6-.7 3.5-2.1" /><circle cx="9.2" cy="9.8" r="0.9" fill="currentColor" stroke="none" /><circle cx="14.8" cy="9.8" r="0.9" fill="currentColor" stroke="none" /></svg>
+              </span>
+              <span class="more-item-label">修脸</span>
+            </button>
+          </div>
           <button class="flip-btn" id="switchCamBtn" type="button" title="切换前后摄像头" aria-label="切换前后摄像头">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M4 8h3l2-2h6l2 2h3v11H4z" />
@@ -371,7 +396,7 @@
     </div>
 
     <!-- ============ 底部相机操作坞 ============ -->
-    <footer class="dock is-collapsed">
+    <footer class="dock">
       <div class="dock-console">
         <div class="mode-strip segmented" role="tablist" aria-label="画面来源切换">
           <button id="srcDemoBtn" class="seg-btn active" type="button">使用说明</button>
@@ -407,22 +432,6 @@
             <button class="ctl tool" id="drawerBtn" type="button" title="滤镜与参数" aria-expanded="false">
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg></span>
               <span class="ctl-label">参数</span>
-            </button>
-            <button class="ctl tool" id="moreBtn" type="button" title="更多操作" aria-expanded="false">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span>
-              <span class="ctl-label">更多</span>
-            </button>
-            <button class="ctl" id="upscaleBtn" type="button" title="超分辨率：放大并补出细节">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 15v5h-5M9 4H4v5M15 20H20v-5" /><rect x="9" y="9" width="6" height="6" rx="1" /></svg></span>
-              <span class="ctl-label">超分</span>
-            </button>
-            <button class="ctl" id="faceBtn" type="button" title="修复人脸">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M8.5 14c.9 1.4 2.1 2.1 3.5 2.1s2.6-.7 3.5-2.1" /><circle cx="9.2" cy="9.8" r="0.9" fill="currentColor" stroke="none" /><circle cx="14.8" cy="9.8" r="0.9" fill="currentColor" stroke="none" /></svg></span>
-              <span class="ctl-label">修脸</span>
-            </button>
-            <button id="smoothBtn" class="ctl btn-active" type="button" title="参数平滑过渡">
-              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0c1.2-3 3-4 5-3" /></svg></span>
-              <span class="ctl-label">平滑：开</span>
             </button>
             <button id="resetBtn" class="ctl" type="button" title="恢复 1.0 / 1.0（亮度与饱和度都复位）">
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4.5h4.5" /></svg></span>
@@ -589,6 +598,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261203c"></script>
+  <script src="app.js?v=20261203d"></script>
 </body>
 </html>

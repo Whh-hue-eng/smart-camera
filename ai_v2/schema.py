@@ -60,7 +60,7 @@ class EnhanceCommand(BaseModel):
     """
     type: Literal["enhance"] = "enhance"
     op: Literal["upscale", "face"] = "upscale"
-    scale: float = 4.0
+    scale: float = 4.0   # 只支持 2 和 4
 
 
 class UndoCommand(BaseModel):

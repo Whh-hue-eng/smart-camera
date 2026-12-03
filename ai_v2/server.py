@@ -588,9 +588,9 @@ def do_enhance(req: EnhanceRequest):
     try:
         if req.op == "upscale":
             # 4 倍太慢且收益边际，默认 2 倍
-            # 支持任意倍数。注意 Real-ESRGAN 底层是 4 倍模型：
-            # 4 以内是「真补细节」，超过 4 的部分是插值拉伸，细节不会再增加。
-            scale = max(1.0, min(8.0, float(req.scale)))
+            # 只接受 2 和 4。Real-ESRGAN 底层是 4 倍模型，
+            # 超过 4 的部分只是插值拉伸，细节不会增加，给用户多选项只会造成困惑。
+            scale = 4.0 if float(req.scale or 4) >= 3 else 2.0
             out = enhance.upscale(img, scale)
             elapsed = int((time.time() - t0) * 1000)
             LOGGER.info("超分 | %s → %s | %d ms", img.shape[:2], out.shape[:2], elapsed)

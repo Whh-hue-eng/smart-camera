@@ -3948,3 +3948,122 @@ body > .test-panel { flex: 0 0 auto; }
 .dock:not(.is-collapsed) .ctl-label {
   font-size: 8.5px !important;
 }
+
+
+/* ============================================================
+   右下角「更多」：三点按钮 + 向上弹出的三项
+   ============================================================ */
+
+/* 更多按钮挨着翻转按钮，在它左边 */
+.flip-btn.more-float {
+  right: 68px;         /* 翻转按钮 46px + 间距 8px + 右边界 14px */
+  bottom: 16px;
+}
+
+.flip-btn.more-float svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* 弹出面板：贴在两个悬浮按钮上方 */
+.more-sheet {
+  position: absolute;
+  right: 14px;
+  bottom: 72px;
+  z-index: 24;
+  display: flex;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 16px;
+  background: rgba(14, 17, 24, 0.94);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+  animation: sheetUp 0.2s ease-out;
+}
+
+.more-sheet[hidden] {
+  display: none !important;
+}
+
+.more-item {
+  width: 58px;
+  padding: 8px 0 7px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6edf4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.more-item:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.more-item.active {
+  background: rgba(143, 227, 176, 0.9);
+  color: #0d2117;
+}
+
+.more-item-icon {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+
+.more-item-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.more-item-label {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+/* dock 折叠态不再需要「更多」控制换行，固定成一行五个 */
+.dock.is-collapsed .ctl {
+  display: flex !important;
+}
+
+
+/* 默认只显示五个：笔、麦克风、对比、快门、复位
+   （平滑、超分、修脸已经移到右下角「更多」面板里） */
+.dock #compareBtn,
+.dock #resetBtn,
+.dock #drawerBtn {
+  display: flex !important;
+}
+
+.dock #smoothBtn {
+  display: none !important;   /* 它现在只在更多面板里出现 */
+}
+
+/* 五个按钮一行排开，不用折叠逻辑了 */
+.dock .camera-controls {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  justify-content: space-evenly !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 2px 6px !important;
+}
+
+.dock .camera-controls > .control-group {
+  display: contents !important;
+}
+
+.dock .ctl {
+  width: 48px !important;
+  height: 48px !important;
+  flex: 0 0 auto !important;
+}
+
+.dock #shutterBtn {
+  width: 64px !important;
+  height: 64px !important;
+  flex: 0 0 auto !important;
+}

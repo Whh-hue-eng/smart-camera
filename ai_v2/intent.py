@@ -72,7 +72,7 @@ def _to_command(data: Dict[str, Any]):
                 scale = float(data.get("scale") or 4.0)
             except (TypeError, ValueError):
                 scale = 4.0
-            scale = max(1.0, min(8.0, scale))
+            scale = 4.0 if scale >= 3 else 2.0
             return EnhanceCommand(op=op, scale=scale)
         if kind == "undo":
             return UndoCommand()
