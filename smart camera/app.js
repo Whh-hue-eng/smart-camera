@@ -1519,13 +1519,24 @@ function bindEvents() {
 
   let backendOnline = null;   // null 未知 / true 通 / false 不通
 
+  // 语音解析同一时刻只允许一个在跑。
+  // 之前连点会并发发出多个 /interpret，Qwen 单线程排队，
+  // 加上 3 秒超时，第三个往后基本必然超时，表现就是「越用越卡、识别不到」。
+  let interpretBusy = false;
+
   async function askBackend(text) {
+    if (interpretBusy) {
+      addLog?.("上一条还在解析，这次跳过", "warn");
+      return null;
+    }
+    interpretBusy = true;
     try {
       const resp = await fetch(`${API_BASE}/interpret`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
-        signal: AbortSignal.timeout(3000),
+        // 给足 15 秒：Qwen 首次推理实测要 8 秒以上，3 秒必然超时
+        signal: AbortSignal.timeout(15000),
       });
       if (!resp.ok) throw new Error("HTTP " + resp.status);
       const data = await resp.json();
@@ -1542,6 +1553,9 @@ function bindEvents() {
         addLog?.("后端不可用，已退回本地规则：" + (err && err.message ? err.message : "连接失败"), "warn");
       }
       return null;
+    } finally {
+      // 必须复位，否则任何一次异常都会让语音永久锁死
+      interpretBusy = false;
     }
   }
 
