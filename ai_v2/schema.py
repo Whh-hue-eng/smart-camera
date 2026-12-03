@@ -52,6 +52,17 @@ class EditCommand(BaseModel):
     position: Optional[str] = Field(default=None, description="back/left/right/front，可空")
 
 
+class EnhanceCommand(BaseModel):
+    """出片：放大、修脸
+
+    scale 只在 upscale 时有意义。4 是 Real-ESRGAN 的原生倍率，
+    超过 4 的部分是插值拉伸，细节不会再增加。
+    """
+    type: Literal["enhance"] = "enhance"
+    op: Literal["upscale", "face"] = "upscale"
+    scale: float = 4.0
+
+
 class UndoCommand(BaseModel):
     type: Literal["undo"] = "undo"
 

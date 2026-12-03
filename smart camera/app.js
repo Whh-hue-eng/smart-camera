@@ -1719,12 +1719,24 @@ function bindEvents() {
     }
   }
 
-  function executeRemoteCommand(cmd) {
+  async function executeRemoteCommand(cmd) {
     if (cmd.type === "param") {
       return applyParamDelta(cmd.target, cmd.delta);
     }
     if (cmd.type === "style") {
       return applyFilterKey(cmd.preset);
+    }
+    if (cmd.type === "enhance") {
+      // 出片：放大或修脸。放大要先进编辑模式（结果层基于冻结帧）
+      if (editLayer.hasAttribute("hidden")) {
+        const ok = await confirmEnterEdit();
+        if (!ok) return;
+        await enterEditMode();
+        await new Promise((r) => setTimeout(r, 350));
+      }
+      window.__cam?.showToast(cmd.op === "face" ? "正在修脸…" : "正在超分…");
+      window.runEnhanceOp?.(cmd.op, cmd.scale);
+      return;
     }
     if (cmd.type === "undo") return applyUndo();
     if (cmd.type === "reset") return applyReset();
@@ -1759,7 +1771,7 @@ function bindEvents() {
     const remote = await askBackend(text);
     setCmdHint(CMD_HINT_DEFAULT, "");
 
-    if (remote && executeRemoteCommand(remote) !== false) return;
+    if (remote && await executeRemoteCommand(remote) !== false) return;
 
     showToast("没听懂，试试「亮一点」「太黄了」「黑白」");
     addLog?.("指令未识别：" + text, "warn");
@@ -2628,6 +2640,21 @@ function init() {
   addLog("前端模块初始化完成（契约 v1.3：brightness 0.5~2.0, saturation 0.0~2.0, note 6~20字）", "info");
   addLog("开始连接后端：未连上时会每 1.5 秒自动重试", "info");
   WsClient.connect();
+
+  // 把内部工具暴露给文件末尾的出片逻辑用（避免把 init 拆开）
+  window.__cam = {
+    currentFrameB64,
+    applyEditedImage,
+    postJSON,
+    setEditHint,
+    showToast,
+    get editBusy() { return editBusy; },
+    set editBusy(v) { editBusy = v; },
+    get currentEditResult() { return currentEditResult; },
+    set currentEditResult(v) { currentEditResult = v; },
+    EDIT_BANNER,
+    editLayer,
+  };
 }
 
 window.addEventListener("load", init);
@@ -2683,7 +2710,9 @@ window.addEventListener("load", () => {
   moreBtn?.addEventListener("click", () => {
     if (!dock) return;
     const collapsed = dock.classList.toggle("is-collapsed");
-    moreBtn.textContent = collapsed ? "更多" : "收起";
+    // 只改文字标签，不要用 textContent 覆盖整个按钮（会把图标 SVG 一起删掉）
+    const moreLabel = moreBtn.querySelector(".ctl-label");
+    if (moreLabel) moreLabel.textContent = collapsed ? "更多" : "收起";
     moreBtn.classList.toggle("on", !collapsed);
     moreBtn.setAttribute("aria-expanded", String(!collapsed));
   });
@@ -2926,3 +2955,224 @@ window.addEventListener("load", () => {
     helpLayer.removeAttribute("hidden");
   });
 });
+
+
+/* =========================================================================
+ * 出片：超分与修脸
+ *
+ * 为什么超分要做「对比层」：
+ *   5120×3840 的图在手机上是缩着显示的，直接替换画面用户看不出区别。
+ *   只有把同一个局部左右并排、放大到同样大小，眼睛才能比较。
+ *
+ * 为什么修脸直接替换画面：
+ *   脸的变化本来就明显，不需要对比，直接看结果更自然。
+ * ========================================================================= */
+(function () {
+  let resultImageB64 = null;
+
+  const layer = () => document.getElementById("resultLayer");
+  const body = () => document.getElementById("resultBody");
+  const note = () => document.getElementById("resultNote");
+  const titleEl = () => document.getElementById("resultTitle");
+
+  function loadImage(dataUrl) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = dataUrl;
+    });
+  }
+
+  function closeResult() {
+    const el = layer();
+    if (el) el.setAttribute("hidden", "");
+    resultImageB64 = null;
+  }
+
+  /** 把同一块区域从两张图里裁出来，画到等高的 canvas 上 */
+  async function drawPane(parent, dataUrl, crop, labelText) {
+    const img = await loadImage(dataUrl);
+    const pane = document.createElement("div");
+    pane.className = "result-pane";
+
+    const cv = document.createElement("canvas");
+    const outH = 320;
+    const ratio = crop.w / crop.h;
+    cv.width = Math.round(outH * ratio);
+    cv.height = outH;
+
+    const ctx = cv.getContext("2d");
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, cv.width, cv.height);
+
+    const lab = document.createElement("div");
+    lab.className = "result-pane-label";
+    lab.textContent = labelText;
+
+    pane.appendChild(cv);
+    pane.appendChild(lab);
+    parent.appendChild(pane);
+  }
+
+  /** 超分结果：左右局部对比 */
+  async function showUpscaleCompare(beforeB64, afterB64, scale, message) {
+    const el = layer();
+    const bd = body();
+    if (!el || !bd) return;
+
+    titleEl().textContent = "放大完成";
+    bd.className = "result-body";
+    bd.innerHTML = '<div class="result-pane-label">处理中…</div>';
+    el.removeAttribute("hidden");
+
+    try {
+      const before = await loadImage("data:image/jpeg;base64," + beforeB64);
+      const after = await loadImage("data:image/jpeg;base64," + afterB64);
+
+      // 取画面中心区域（避开边缘，那里信息少）
+      const rx = 0.3, ry = 0.25, rw = 0.4, rh = 0.5;
+      const cropBefore = {
+        x: before.width * rx, y: before.height * ry,
+        w: before.width * rw, h: before.height * rh,
+      };
+      const cropAfter = {
+        x: after.width * rx, y: after.height * ry,
+        w: after.width * rw, h: after.height * rh,
+      };
+
+      bd.innerHTML = "";
+      await drawPane(bd, "data:image/jpeg;base64," + beforeB64, cropBefore, "原图局部");
+      await drawPane(bd, "data:image/jpeg;base64," + afterB64, cropAfter, `放大 ${scale}× 局部`);
+
+      resultImageB64 = afterB64;
+
+      note().textContent =
+        (message || "") +
+        `\n左右是同一块地方，右边能看出差别就说明有效果。`;
+
+      const saveBtn = document.getElementById("resultSaveBtn");
+      saveBtn.textContent = "保存高清图";
+      saveBtn.removeAttribute("hidden");
+    } catch (err) {
+      bd.innerHTML = "";
+      note().textContent = "生成对比图失败：" + (err && err.message ? err.message : "未知");
+    }
+  }
+
+  /** 修脸结果：直接看整张 */
+  async function showFaceResult(beforeB64, afterB64, faces, message) {
+    const el = layer();
+    const bd = body();
+    if (!el || !bd) return;
+
+    titleEl().textContent = faces ? `修好了 ${faces} 张脸` : "没找到人脸";
+    bd.className = "result-body single";
+    bd.innerHTML = "";
+    note().textContent = "";
+
+    try {
+      const img = await loadImage("data:image/jpeg;base64," + afterB64);
+      const pane = document.createElement("div");
+      pane.className = "result-pane";
+      const cv = document.createElement("canvas");
+      const H = 360;
+      cv.width = Math.round(H * img.width / img.height);
+      cv.height = H;
+      cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
+      pane.appendChild(cv);
+      bd.appendChild(pane);
+    } catch (err) {
+      note().textContent = "图片加载失败";
+    }
+
+    resultImageB64 = afterB64;
+    note().textContent = message || "修完五官会更清楚，但也会顺带美化，可能不太像本人。";
+
+    const saveBtn = document.getElementById("resultSaveBtn");
+    saveBtn.textContent = "保存";
+    saveBtn.removeAttribute("hidden");
+    el.removeAttribute("hidden");
+  }
+
+  function saveResult() {
+    if (!resultImageB64) {
+      window.__cam?.showToast("没有可保存的图片");
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = "data:image/jpeg;base64," + resultImageB64;
+    a.download = "highres_" + Date.now() + ".jpg";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.__cam?.showToast("已保存到下载目录");
+  }
+
+  /** 主流程 */
+  async function runEnhance(op, scale) {
+    const cam = window.__cam;
+    if (!cam) return;
+    if (cam.editBusy) return;
+
+    const frame = cam.currentFrameB64();
+    if (!frame) {
+      cam.showToast("画面还没准备好");
+      return;
+    }
+
+    cam.editBusy = true;
+    cam.editLayer.classList.add("busy");
+    cam.setEditHint(op === "upscale" ? `正在超分 ${scale} 倍…` : "正在修复人脸…");
+
+    try {
+      const res = await cam.postJSON("/enhance", { image: frame, op, scale });
+      if (!res || !res.ok || !res.image) {
+        cam.setEditHint("处理失败：" + ((res && res.message) || "未知错误"));
+        return;
+      }
+
+      if (op === "face") {
+        cam.applyEditedImage(res.image);
+        cam.currentEditResult = res.image;
+        cam.setEditHint(cam.EDIT_BANNER);
+        await showFaceResult(frame, res.image, res.faces, res.message);
+      } else {
+        await showUpscaleCompare(frame, res.image, scale, res.message);
+        cam.setEditHint(cam.EDIT_BANNER);
+      }
+    } catch (err) {
+      cam.setEditHint("处理失败：" + (err && err.message ? err.message : "网络问题"));
+    } finally {
+      cam.editBusy = false;
+      cam.editLayer.classList.remove("busy");
+    }
+  }
+
+  /** 语音说「放大」时问倍率 */
+  async function askScaleAndUpscale() {
+    const choice = await window.sheetConfirm({
+      title: "超分多少倍",
+      desc: "4 倍更清楚，耗时 5~8 秒。\n2 倍快一半，效果弱一些。",
+      okText: "4 倍",
+      cancelText: "取消",
+      extra: { text: "2 倍", value: "x2" },
+    });
+    if (choice === "cancel") return;
+    runEnhance("upscale", choice === "x2" ? 2 : 4);
+  }
+
+  window.addEventListener("load", () => {
+    document.getElementById("upscaleBtn")?.addEventListener("click", askScaleAndUpscale);
+    document.getElementById("faceBtn")?.addEventListener("click", () => runEnhance("face", 4));
+    document.getElementById("resultCloseBtn")?.addEventListener("click", closeResult);
+    document.getElementById("resultSaveBtn")?.addEventListener("click", saveResult);
+    layer()?.addEventListener("click", (e) => {
+      if (e.target === layer()) closeResult();
+    });
+  });
+
+  // 供语音分支调用
+  window.runEnhanceOp = (op, scale) => runEnhance(op || "upscale", scale || 4);
+})();

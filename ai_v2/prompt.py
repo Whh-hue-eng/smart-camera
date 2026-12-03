@@ -34,13 +34,19 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
     添加 → 填加什么（必填）
     改色 → 填改成什么颜色（必填）
 
-4. 撤销上一步
+4. 出片（放大 / 修脸）
+{"type":"enhance","op":"upscale|face","scale":2|4}
+
+  - upscale  超分辨率，把图和细节一起放大。用户说「超分」「来张高清的」「补细节」时用。注意「放大」这个词有歧义，优先理解成超分
+  - face     修复人脸。用户说「修一下脸」「脸糊了」「脸修清楚点」时用
+
+5. 撤销上一步
 {"type":"undo"}
 
-5. 全部复位
+6. 全部复位
 {"type":"reset"}
 
-6. 听不懂
+7. 听不懂
 {"type":"unknown"}
 
 ## 关键规则
@@ -126,6 +132,27 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 
 用户：黑白
 {"type":"style","preset":"monochrome"}
+
+用户：超分
+{"type":"enhance","op":"upscale","scale":4}
+
+用户：来张高清的
+{"type":"enhance","op":"upscale","scale":4}
+
+用户：清楚一点
+{"type":"enhance","op":"upscale","scale":4}
+
+用户：不算放大，把细节补出来
+{"type":"enhance","op":"upscale","scale":4}
+
+用户：修一下脸
+{"type":"enhance","op":"face","scale":4}
+
+用户：脸糊了
+{"type":"enhance","op":"face","scale":4}
+
+用户：把脸修清楚
+{"type":"enhance","op":"face","scale":4}
 
 用户：把后面那个人去掉
 {"type":"edit","op":"remove","target":"person","position":"back"}

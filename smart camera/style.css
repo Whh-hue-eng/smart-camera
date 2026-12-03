@@ -3657,3 +3657,294 @@ body > .test-panel { flex: 0 0 auto; }
 .camera-controls > .group-right {
   gap: 12px !important;
 }
+
+
+/* ============================================================
+   出片结果层（超分对比 / 修脸）
+   ============================================================ */
+
+.result-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 8, 12, 0.82);
+  backdrop-filter: blur(6px);
+  animation: maskIn 0.18s ease-out;
+}
+
+.result-layer[hidden] {
+  display: none !important;
+}
+
+.result-card {
+  width: 100%;
+  max-width: 520px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 20px;
+  background: rgba(20, 24, 32, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  animation: sheetUp 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.result-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.result-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f2f6fa;
+}
+
+.result-close {
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #cfd8e3;
+  font-size: 12px;
+}
+
+/* 对比区：左右并排，等高 */
+.result-body {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+  justify-content: center;
+}
+
+.result-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.result-pane canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 10px;
+  background: #0e1218;
+}
+
+.result-pane-label {
+  font-size: 11px;
+  text-align: center;
+  color: #8593a2;
+  letter-spacing: 0.02em;
+}
+
+/* 修脸模式：单图占满 */
+.result-body.single .result-pane {
+  flex: 1 1 100%;
+}
+
+.result-note {
+  margin-top: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #90a0b0;
+  text-align: center;
+  white-space: pre-line;
+}
+
+.result-actions {
+  margin-top: 14px;
+}
+
+.result-save {
+  width: 100%;
+  height: 46px;
+  border-radius: 23px;
+  border: none;
+  background: #8fe3b0;
+  color: #0d2117;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.result-save:active {
+  transform: scale(0.985);
+}
+
+/* 倍率选择 */
+.scale-picker {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.scale-picker button {
+  flex: 1;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #dbe4ec;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.scale-picker button.on {
+  background: rgba(143, 227, 176, 0.9);
+  border-color: transparent;
+  color: #0d2117;
+}
+
+
+/* ============================================================
+   布局修正：说明卡片宽度 + 展开态按钮换行
+   ============================================================ */
+
+/* 说明卡片不能超出屏幕 */
+.help-layer {
+  padding: 18px 16px !important;
+  align-items: flex-start;
+  padding-top: 46px !important;
+}
+
+.help-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;      /* flex item 默认 min-width:auto 会被长文本撑开 */
+  box-sizing: border-box;
+}
+
+/* 说明列表每项也要能收缩 */
+.help-list li {
+  min-width: 0;
+}
+
+.help-list li b,
+.help-list li span {
+  display: block;
+  min-width: 0;
+}
+
+.help-list li span,
+.help-list li b {
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+/* 加了放大/修脸之后按钮变多，展开态必须换行 */
+.dock:not(.is-collapsed) .camera-controls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 10px !important;
+  padding: 4px 6px 2px !important;
+}
+
+/* 展开态下每组内部也允许换行 */
+.dock:not(.is-collapsed) .control-group {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 10px !important;
+}
+
+/* 展开态按钮略小，一屏能放下 */
+.dock:not(.is-collapsed) #dockMicBtn,
+.dock:not(.is-collapsed) #editBtn,
+.dock:not(.is-collapsed) #drawerBtn,
+.dock:not(.is-collapsed) #moreBtn,
+.dock:not(.is-collapsed) #upscaleBtn,
+.dock:not(.is-collapsed) #faceBtn,
+.dock:not(.is-collapsed) #compareBtn,
+.dock:not(.is-collapsed) #smoothBtn,
+.dock:not(.is-collapsed) #resetBtn {
+  width: 46px !important;
+  height: 46px !important;
+}
+
+.dock:not(.is-collapsed) #shutterBtn {
+  width: 56px !important;
+  height: 56px !important;
+}
+
+/* 说明页六条内容压缩一点间距 */
+.help-list {
+  gap: 10px !important;
+  margin-bottom: 16px !important;
+}
+
+.help-card h2 {
+  font-size: 17.5px !important;
+  margin-bottom: 14px !important;
+}
+
+.help-note {
+  margin-top: 10px !important;
+  font-size: 11px !important;
+}
+
+
+/* 说明层宽度用视口单位强约束，绕开相对定位的宽度计算问题 */
+.help-layer {
+  width: 100vw !important;
+  max-width: 100vw !important;
+  box-sizing: border-box !important;
+}
+
+.help-card {
+  width: calc(100vw - 36px) !important;
+  max-width: calc(100vw - 36px) !important;
+  min-width: 0 !important;
+  margin: 0 auto;
+  box-sizing: border-box !important;
+}
+
+
+/* ============================================================
+   展开态强制换行（加了超分/修脸后按钮变 7 个，一屏放不下）
+   ============================================================ */
+
+.dock:not(.is-collapsed) .camera-controls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  justify-content: center !important;
+  align-content: center !important;
+  gap: 9px !important;
+  padding: 2px 4px !important;
+  overflow: visible !important;
+}
+
+.dock:not(.is-collapsed) .control-group {
+  display: contents !important;   /* 让内部按钮直接参与外层换行 */
+}
+
+/* 展开态所有小按钮统一 44px */
+.dock:not(.is-collapsed) .ctl {
+  width: 44px !important;
+  height: 44px !important;
+  flex: 0 0 auto !important;
+}
+
+.dock:not(.is-collapsed) #shutterBtn {
+  width: 54px !important;
+  height: 54px !important;
+  flex: 0 0 auto !important;
+}
+
+/* 展开态文字标签更小 */
+.dock:not(.is-collapsed) .ctl-label {
+  font-size: 8.5px !important;
+}

@@ -6,7 +6,7 @@
   <meta name="description" content="智慧相机 AI 实时拍摄辅助前端原型与联调自测台，内置蓝天白云、抹茶暖棕、富士森系、曜石黑金四套主题。" />
   <meta name="theme-color" content="#ecf4e4" id="metaThemeColor" />
   <title>智慧相机 AI 实时拍摄辅助 · 四季光影摄影台</title>
-  <link rel="stylesheet" href="style.css?v=20261203a" />
+  <link rel="stylesheet" href="style.css?v=20261203c" />
 </head>
 <body>
   <!--
@@ -171,12 +171,14 @@
           <div class="help-layer" id="helpLayer">
             <div class="help-card">
               <div class="help-kicker">智慧相机</div>
-              <h2>四句话，把这个相机用起来</h2>
+              <h2>六句话，把这个相机用起来</h2>
               <ol class="help-list">
                 <li><b>说一句就调</b><span>「太暗了」「暖一点」「来点日系」</span></li>
                 <li><b>点一下就删</b><span>点画面上的瓶子，确认红色区域即可</span></li>
                 <li><b>圈一圈也行</b><span>手指画个圈，圈住的东西会被去掉</span></li>
                 <li><b>说「把瓶子 P 掉」</b><span>系统自己找，找不到会让你点</span></li>
+                <li><b>超分变清晰</b><span>说「超分」或点「更多 → 超分」，4 倍补出细节</span></li>
+                <li><b>修一下脸</b><span>说「修一下脸」或点「更多 → 修脸」，模糊的脸会变清楚</span></li>
               </ol>
               <button class="help-start" id="helpStartBtn" type="button">开始使用</button>
               <p class="help-note">白墙、桌面这类简单背景最稳；复杂场景容易认错，可以用点选兜底。</p>
@@ -410,6 +412,14 @@
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></span>
               <span class="ctl-label">更多</span>
             </button>
+            <button class="ctl" id="upscaleBtn" type="button" title="超分辨率：放大并补出细节">
+              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 15v5h-5M9 4H4v5M15 20H20v-5" /><rect x="9" y="9" width="6" height="6" rx="1" /></svg></span>
+              <span class="ctl-label">超分</span>
+            </button>
+            <button class="ctl" id="faceBtn" type="button" title="修复人脸">
+              <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M8.5 14c.9 1.4 2.1 2.1 3.5 2.1s2.6-.7 3.5-2.1" /><circle cx="9.2" cy="9.8" r="0.9" fill="currentColor" stroke="none" /><circle cx="14.8" cy="9.8" r="0.9" fill="currentColor" stroke="none" /></svg></span>
+              <span class="ctl-label">修脸</span>
+            </button>
             <button id="smoothBtn" class="ctl btn-active" type="button" title="参数平滑过渡">
               <span class="ctl-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0c1.2-3 3-4 5-3" /></svg></span>
               <span class="ctl-label">平滑：开</span>
@@ -555,7 +565,22 @@
 
   <div class="toast" id="toast"></div>
 
-    <!-- 自定义确认弹层（替代浏览器原生 confirm） -->
+    <!-- 出片结果层：超分对比 / 修脸结果 -->
+  <div class="result-layer" id="resultLayer" hidden>
+    <div class="result-card">
+      <div class="result-head">
+        <span class="result-title" id="resultTitle">处理完成</span>
+        <button class="result-close" id="resultCloseBtn" type="button" aria-label="关闭">关闭</button>
+      </div>
+      <div class="result-body" id="resultBody"></div>
+      <div class="result-note" id="resultNote"></div>
+      <div class="result-actions">
+        <button class="result-save" id="resultSaveBtn" type="button">保存高清图</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 自定义确认弹层（替代浏览器原生 confirm） -->
   <div class="sheet-mask" id="sheet" hidden>
     <div class="sheet" role="dialog" aria-modal="true">
       <div class="sheet-title" id="sheetTitle">提示</div>
@@ -564,6 +589,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=20261203a"></script>
+  <script src="app.js?v=20261203c"></script>
 </body>
 </html>

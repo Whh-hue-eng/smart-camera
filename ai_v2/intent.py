@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from . import prompt, runtime
 from .schema import (
     EditCommand,
+    EnhanceCommand,
     ParamCommand,
     ResetCommand,
     StyleCommand,
@@ -63,6 +64,16 @@ def _to_command(data: Dict[str, Any]):
             return StyleCommand(**data)
         if kind == "edit":
             return EditCommand(**data)
+        if kind == "enhance":
+            op = data.get("op") or "upscale"
+            if op not in ("upscale", "face"):
+                return UnknownCommand(reason=f"未知出片类型 {op}")
+            try:
+                scale = float(data.get("scale") or 4.0)
+            except (TypeError, ValueError):
+                scale = 4.0
+            scale = max(1.0, min(8.0, scale))
+            return EnhanceCommand(op=op, scale=scale)
         if kind == "undo":
             return UndoCommand()
         if kind == "reset":
