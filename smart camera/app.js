@@ -1727,13 +1727,8 @@ function bindEvents() {
       return applyFilterKey(cmd.preset);
     }
     if (cmd.type === "enhance") {
-      // 出片：放大或修脸。放大要先进编辑模式（结果层基于冻结帧）
-      if (editLayer.hasAttribute("hidden")) {
-        const ok = await confirmEnterEdit();
-        if (!ok) return;
-        await enterEditMode();
-        await new Promise((r) => setTimeout(r, 350));
-      }
+      // 出片：直接拿当前帧处理，不需要先进编辑模式。
+      // 之前强制进编辑模式会停在「点一下或圈一下」的提示上，用户以为卡住了。
       window.__cam?.showToast(cmd.op === "face" ? "正在修脸…" : "正在超分…");
       window.runEnhanceOp?.(cmd.op, cmd.scale);
       return;
@@ -2785,6 +2780,15 @@ window.addEventListener("load", () => {
     }
   });
 
+  // 点「实时摄像头」或「上传本地图」时，先把说明层收起来，
+  // 否则摄像头其实启动了，但被说明层盖住，用户以为没反应。
+  ["srcCamBtn", "srcUploadBtn"].forEach((id) => {
+    document.getElementById(id)?.addEventListener("click", () => {
+      const help = document.getElementById("helpLayer");
+      if (help) help.setAttribute("hidden", "");
+    }, true);   // capture：比 init 里的 startCamera 更早执行
+  });
+
   // 用户主动点「实时摄像头」时才尝试，失败就引导
   document.getElementById("srcCamBtn")?.addEventListener("click", () => {
     setTimeout(() => {
@@ -3140,30 +3144,34 @@ window.addEventListener("load", () => {
     }
 
     cam.editBusy = true;
-    cam.editLayer.classList.add("busy");
-    cam.setEditHint(op === "upscale" ? `正在超分 ${scale} 倍…` : "正在修复人脸…");
+
+    // 用全局浮层显示进度：编辑层可能是隐藏的，提示写在那里用户看不到
+    const overlay = document.getElementById("busyOverlay");
+    const busyText = document.getElementById("busyText");
+    if (busyText) {
+      busyText.textContent = op === "upscale" ? `正在超分 ${scale} 倍…` : "正在修复人脸…";
+    }
+    overlay?.removeAttribute("hidden");
 
     try {
       const res = await cam.postJSON("/enhance", { image: frame, op, scale });
       if (!res || !res.ok || !res.image) {
-        cam.setEditHint("处理失败：" + ((res && res.message) || "未知错误"));
+        cam.showToast("处理失败：" + ((res && res.message) || "未知错误"));
         return;
       }
 
       if (op === "face") {
         cam.applyEditedImage(res.image);
         cam.currentEditResult = res.image;
-        cam.setEditHint(cam.EDIT_BANNER);
         await showFaceResult(frame, res.image, res.faces, res.message);
       } else {
         await showUpscaleCompare(frame, res.image, scale, res.message);
-        cam.setEditHint(cam.EDIT_BANNER);
       }
     } catch (err) {
-      cam.setEditHint("处理失败：" + (err && err.message ? err.message : "网络问题"));
+      cam.showToast("处理失败：" + (err && err.message ? err.message : "网络问题"));
     } finally {
       cam.editBusy = false;
-      cam.editLayer.classList.remove("busy");
+      overlay?.setAttribute("hidden", "");
     }
   }
 
