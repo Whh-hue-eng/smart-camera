@@ -1526,6 +1526,7 @@ function bindEvents() {
 
   async function askBackend(text) {
     if (interpretBusy) {
+      showToast("上一条还在处理，稍等一下");
       addLog?.("上一条还在解析，这次跳过", "warn");
       return null;
     }
@@ -2411,6 +2412,13 @@ function bindEvents() {
         return;
       }
 
+      // 每次按麦克风都会走到这里。如果不先停掉旧实例，
+      // 说十几句之后会累积一堆还在占麦克风的识别器，越用越卡。
+      if (recog) {
+        try { recog.abort(); } catch (e) { /* 已结束的实例 abort 会抛，忽略 */ }
+        recog = null;
+      }
+
       recog = new SR();
       recog.lang = "zh-CN";
       recog.interimResults = true;
@@ -2448,6 +2456,7 @@ function bindEvents() {
       recog.onend = () => {
         recognizing = false;
         cmdMicBtn.classList.remove("listening", "recording");
+        // 一定要释放，否则下一轮新建时旧实例还挂在上面
         hideVoice(1200);
         if (cmdHint && cmdHint.style.color !== "rgb(255, 212, 121)") setCmdHint(CMD_HINT_DEFAULT, "");
       };
