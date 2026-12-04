@@ -1,0 +1,1255 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="docx-page-size" content="A4">
+  <title>智能摄影辅助系统 · 第一阶段成果汇报</title>
+  <style>
+    /* ============ 页面级规则：A4 / 页边距 / 页脚页码 / 封面无页码 ============ */
+    @page {
+      margin: 2.5cm 2.2cm;
+      @bottom-center { content: counter(page); }
+    }
+    @page cover {
+      margin: 2.5cm 2.2cm;
+      @bottom-center { content: none; }
+    }
+    section[role="cover"] { page: cover; }
+
+    /* ============ 设计变量：学术技术汇报风（蓝白配色） ============ */
+    :root {
+      /* 字号 */
+      --fs-h1: 22pt;
+      --fs-h2: 16pt;
+      --fs-h3: 13pt;
+      --fs-body: 11pt;
+      --fs-table: 10.5pt;
+      --fs-code: 9.5pt;
+      --fs-small: 9pt;
+      --fs-toc: 10.5pt;
+      --fs-cover-title: 32pt;
+      --fs-cover-subtitle: 18pt;
+      /* 字体族 */
+      --ff-body: "SimSun", "宋体", serif;
+      --ff-heading: "Microsoft YaHei", "微软雅黑", "SimHei", "黑体", sans-serif;
+      --ff-mono: "Consolas", "Courier New", monospace;
+      /* 行高 / 字重 */
+      --lh-body: 1.75;
+      --lh-heading: 1.35;
+      --lh-code: 1.6;
+      --fh-table: 1.55;
+      --fw-bold: 700;
+      --fw-normal: 400;
+      /* 配色 */
+      --color-primary: #1E4FA8;
+      --color-deep-blue: #0E3F8C;
+      --color-text: #1A2230;
+      --color-muted: #8B97A8;
+      --color-border: #D6DCE5;
+      --color-bg: #FFFFFF;
+      --color-tint: #E8EFF8;
+      --color-zebra: #F7F9FC;
+      --color-code-bg: #F7F9FC;
+      --color-grid: #E5E7EB;
+      --color-white: #FFFFFF;
+      /* 间距 */
+      --spacing-paragraph: 8pt;
+      --spacing-section: 26pt;
+      --spacing-block: 12pt;
+      --margin-page: 2.5cm 2.2cm;
+      --cover-top-gap: 3.5cm;
+      --cover-en-gap: 12cm;
+      --page-content-width: 16.6cm;
+    }
+
+    body {
+      max-width: var(--page-content-width);
+      margin-left: auto;
+      margin-right: auto;
+      font-family: var(--ff-body);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      color: var(--color-text);
+      background-color: var(--color-bg);
+    }
+
+    /* ============ 封面 ============ */
+    .cover-title {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-cover-title);
+      font-weight: var(--fw-bold);
+      color: var(--color-deep-blue);
+      line-height: 1.25;
+      letter-spacing: 0.04em;
+      margin: var(--cover-top-gap) 0 var(--spacing-block) 0;
+    }
+    .cover-subtitle {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-cover-subtitle);
+      font-weight: var(--fw-normal);
+      color: var(--color-primary);
+      line-height: 1.4;
+      letter-spacing: 0.2em;
+      margin: 0 0 10pt 0;
+    }
+    .cover-subtitle-en {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-small);
+      font-weight: var(--fw-normal);
+      color: var(--color-muted);
+      line-height: 1.4;
+      letter-spacing: 0.08em;
+      margin: 0 0 var(--cover-en-gap) 0;
+    }
+    .cover-meta {
+      font-family: var(--ff-body);
+      font-size: var(--fs-small);
+      font-weight: var(--fw-normal);
+      color: var(--color-muted);
+      line-height: 1.6;
+      letter-spacing: 0.04em;
+      margin: 0 0 6pt 0;
+    }
+    .cover-date {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-body);
+      font-weight: var(--fw-normal);
+      color: var(--color-text);
+      line-height: 1.5;
+      letter-spacing: 0.1em;
+      margin: 0;
+    }
+
+    /* ============ 目录 ============ */
+    .doc-toc {
+      padding-top: 0.3cm;
+    }
+    .toc-title {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-h2);
+      font-weight: var(--fw-bold);
+      color: var(--color-deep-blue);
+      line-height: 1.4;
+      letter-spacing: 0.28em;
+      text-align: center;
+      text-indent: 0;
+      margin: 0 0 18pt 0;
+    }
+    .toc-list, .toc-list ol, .toc-list ul {
+      list-style: none;
+      list-style-type: none;
+      margin: 0;
+      padding: 0;
+    }
+    .toc-list {
+      font-size: var(--fs-toc);
+      line-height: 1.4;
+    }
+    .toc-l1 {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-toc);
+      font-weight: var(--fw-bold);
+      color: var(--color-deep-blue);
+      line-height: 1.4;
+      text-indent: 0;
+      margin: 7pt 0 3pt 0;
+    }
+    .toc-l2 {
+      font-family: var(--ff-body);
+      font-size: var(--fs-toc);
+      font-weight: var(--fw-normal);
+      color: var(--color-text);
+      line-height: 1.4;
+      text-indent: 0;
+      margin: 0 0 2pt 0;
+    }
+    .toc-sub {
+      margin: 0;
+      padding-left: 1.6em;
+    }
+    .toc-list a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    /* ============ 正文：段落与标题 ============ */
+    .report-body p {
+      font-family: var(--ff-body);
+      font-size: var(--fs-body);
+      font-weight: var(--fw-normal);
+      color: var(--color-text);
+      line-height: var(--lh-body);
+      text-indent: 2em;
+      text-align: justify;
+      margin: 0 0 var(--spacing-paragraph) 0;
+    }
+    .report-body h1 {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-h1);
+      font-weight: var(--fw-bold);
+      color: var(--color-deep-blue);
+      line-height: var(--lh-heading);
+      text-indent: 0;
+      text-align: left;
+      margin: var(--spacing-section) 0 14pt 0;
+      padding-bottom: 6pt;
+      border-bottom: 2px solid var(--color-primary);
+    }
+    .report-body h2 {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-h2);
+      font-weight: var(--fw-bold);
+      color: var(--color-deep-blue);
+      line-height: var(--lh-heading);
+      text-indent: 0;
+      text-align: left;
+      margin: 20pt 0 10pt 0;
+    }
+    .report-body h3 {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-h3);
+      font-weight: var(--fw-bold);
+      color: var(--color-primary);
+      line-height: var(--lh-heading);
+      text-indent: 0;
+      text-align: left;
+      margin: 14pt 0 8pt 0;
+    }
+    .report-body strong {
+      font-weight: var(--fw-bold);
+    }
+
+    /* ============ 正文：表格 ============ */
+    .report-body table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 6pt auto var(--spacing-block) auto;
+      font-size: var(--fs-table);
+    }
+    .report-body table.data-table th {
+      font-family: var(--ff-heading);
+      font-size: var(--fs-table);
+      font-weight: var(--fw-bold);
+      color: var(--color-white);
+      background: var(--color-deep-blue);
+      line-height: var(--fh-table);
+      text-align: center;
+      text-indent: 0;
+      padding: 6pt 8pt;
+      border: 1px solid var(--color-grid);
+      vertical-align: middle;
+    }
+    .report-body table.data-table td {
+      font-family: var(--ff-body);
+      font-size: var(--fs-table);
+      font-weight: var(--fw-normal);
+      color: var(--color-text);
+      line-height: var(--fh-table);
+      text-align: left;
+      text-indent: 0;
+      padding: 6pt 8pt;
+      border: 1px solid var(--color-grid);
+      vertical-align: top;
+    }
+    .alt {
+      background: var(--color-zebra);
+    }
+
+    /* ============ 正文：代码块（逐行 <br> 保行，等宽字体可控） ============ */
+    .report-body p.code-block {
+      font-family: var(--ff-mono);
+      font-size: var(--fs-code);
+      font-weight: var(--fw-normal);
+      color: var(--color-text);
+      background: var(--color-code-bg);
+      border-left: 3px solid var(--color-primary);
+      line-height: var(--lh-code);
+      text-indent: 0;
+      text-align: left;
+      padding: 8pt 10pt;
+      margin: 8pt 0 var(--spacing-block) 0;
+      white-space: pre;
+    }
+
+    /* ============ 正文：行内等宽（文件路径 / 字段名） ============ */
+    .mono {
+      font-family: var(--ff-mono);
+      font-size: var(--fs-small);
+      color: var(--color-deep-blue);
+    }
+
+    /* ============ 正文：列表（缩进交给 Word 编号定义，不写 margin-left/padding） ============ */
+    .report-body ol, .report-body ul {
+      margin-bottom: var(--spacing-block);
+    }
+    .report-body li {
+      font-family: var(--ff-body);
+      font-size: var(--fs-body);
+      font-weight: var(--fw-normal);
+      color: var(--color-text);
+      line-height: var(--lh-body);
+      text-align: justify;
+      margin-bottom: 6pt;
+    }
+    .report-body ol {
+      list-style-type: decimal;
+    }
+    .report-body ul {
+      list-style-type: disc;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 封面：标题 / 副标题 / 英文 / 汇报人与指导教师 / 日期 -->
+  <section role="cover" class="cover">
+    <p class="cover-title" style="text-align: center; text-indent: 0;">智能摄影辅助系统</p>
+    <p class="cover-subtitle" style="text-align: center; text-indent: 0;">第一阶段成果汇报</p>
+    <p class="cover-subtitle-en" style="text-align: center; text-indent: 0;">Smart Photography Assistant · Phase I Report</p>
+    <p class="cover-meta" style="text-align: center; text-indent: 0;">汇报人：＿＿＿＿　　指导教师：＿＿＿＿</p>
+    <p class="cover-date" style="text-align: center; text-indent: 0;">2026 年 11 月</p>
+  </section>
+
+  <!-- 目录：独占一节，转 Word 后为可更新的目录域 -->
+  <section role="cover">
+    <nav class="doc-toc" aria-label="文档目录" data-max-level="2">
+      <p class="toc-title" style="text-align: center; text-indent: 0;">目录</p>
+      <ol class="toc-list">
+        <li class="toc-l1"><a href="#section-1">一、项目概述</a>
+          <ol class="toc-sub">
+            <li class="toc-l2"><a href="#section-1-1">1.1 三个数字</a></li>
+            <li class="toc-l2"><a href="#section-1-2">1.2 要解决的三类问题</a></li>
+          </ol>
+        </li>
+        <li class="toc-l1"><a href="#section-2">二、系统架构</a>
+          <ol class="toc-sub">
+            <li class="toc-l2"><a href="#section-2-1">2.1 三层链路</a></li>
+            <li class="toc-l2"><a href="#section-2-2">2.2 对外协议</a></li>
+          </ol>
+        </li>
+        <li class="toc-l1"><a href="#section-3">三、AI 模块的架构思路</a>
+          <ol class="toc-sub">
+            <li class="toc-l2"><a href="#section-3-1">3.1 三个工具，各管一件事</a></li>
+            <li class="toc-l2"><a href="#section-3-2">3.2 数据怎么在它们之间流动</a></li>
+            <li class="toc-l2"><a href="#section-3-3">3.3 场景标签为什么重要</a></li>
+            <li class="toc-l2"><a href="#section-3-4">3.4 一次关键转向：从「模型出数值」到「模型出场景」</a></li>
+            <li class="toc-l2"><a href="#section-3-5">3.5 规则都写在哪、写了什么</a></li>
+            <li class="toc-l2"><a href="#section-3-6">3.6 三级兜底</a></li>
+          </ol>
+        </li>
+        <li class="toc-l1"><a href="#section-4">四、成果</a>
+          <ol class="toc-sub">
+            <li class="toc-l2"><a href="#section-4-1">4.1 性能实测</a></li>
+            <li class="toc-l2"><a href="#section-4-2">4.2 准确性验证</a></li>
+            <li class="toc-l2"><a href="#section-4-3">4.3 已交付的形态</a></li>
+          </ol>
+        </li>
+        <li class="toc-l1"><a href="#section-5">五、创新点与价值</a>
+          <ol class="toc-sub">
+            <li class="toc-l2"><a href="#section-5-1">5.1 四个创新点</a></li>
+            <li class="toc-l2"><a href="#section-5-2">5.2 三层价值</a></li>
+          </ol>
+        </li>
+        <li class="toc-l1"><a href="#section-6">六、拓展与演进（重点）</a>
+          <ol class="toc-sub">
+            <li class="toc-l2"><a href="#section-6-1">6.1 先说清楚现在的选择：为什么零训练</a></li>
+            <li class="toc-l2"><a href="#section-6-2">6.2 如果要微调，该训练什么、不该训练什么</a></li>
+            <li class="toc-l2"><a href="#section-6-3">6.3 技术演进路线</a></li>
+            <li class="toc-l2"><a href="#section-6-4">6.4 精度层面的演进</a></li>
+            <li class="toc-l2"><a href="#section-6-5">6.5 产品形态演进</a></li>
+            <li class="toc-l2"><a href="#section-6-6">6.6 场景外延</a></li>
+            <li class="toc-l2"><a href="#section-6-7">6.7 硬件联动</a></li>
+            <li class="toc-l2"><a href="#section-6-8">6.8 一条可量化的验收标准</a></li>
+          </ol>
+        </li>
+        <li class="toc-l1"><a href="#section-7">七、当前局限</a></li>
+        <li class="toc-l1"><a href="#section-8">八、总结</a></li>
+      </ol>
+    </nav>
+  </section>
+
+  <!-- 正文：全部章节平铺，仅此一节 -->
+  <section role="body" class="report-body" data-page-restart="1">
+
+    <h1 id="section-1" style="margin-top: 0;">一、项目概述</h1>
+
+    <p>用一台 8 GB 显存的普通笔记本，做到「对着人拍，1.85 秒内自动调好画面，并告诉你该怎么改」。</p>
+
+    <p>用户打开手机或电脑摄像头，系统持续分析每一帧，同时给出两样东西：画面自动变化（亮度、饱和度按算法调整到位），以及一句人能看懂的建议（「背景较乱，换个角度拍」「光线不足，请面向光源」）。</p>
+
+    <h2 id="section-1-1">1.1 三个数字</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>指标</th>
+          <th>数值</th>
+          <th>说明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>端到端响应</td>
+          <td><strong>1.85 秒</strong></td>
+          <td>从点击到画面生效，用户感觉是「刚站定，画面已经调好了」</td>
+        </tr>
+        <tr>
+          <td class="alt">显存占用</td>
+          <td class="alt"><strong>4.03 GB</strong></td>
+          <td class="alt">共 7.96 GB，普通学生笔记本即可运行，不需要租服务器</td>
+        </tr>
+        <tr>
+          <td>对外协议</td>
+          <td><strong>3 个字段</strong></td>
+          <td>只返回亮度、饱和度、一句话，网页 / 小程序 / App 都能接</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="section-1-2">1.2 要解决的三类问题</h2>
+
+    <p><strong>第一，用户说不上来哪里不对。</strong> 拍完只觉得「不太好看」，但说不清是曝光、色彩还是构图问题。换一处重拍，问题往往还是一样。</p>
+
+    <p><strong>第二，消费级硬件跑不动视觉大模型。</strong> 7B 级模型在 8 GB 显卡上要么爆显存，要么单帧超过 5 秒。而真正需要它的场景——手机、笔记本——恰恰是算力最紧的地方。</p>
+
+    <p><strong>第三，无效帧白烧算力。</strong> 连续画面里大量帧是没有人脸、侧着脸、黑得看不清的。如果每帧都送进模型，算力全浪费，还拖慢了真正有效的那一帧。</p>
+
+    <p>这三个痛点对应三个设计决定：门控前置、模型降规模、数值交给规则。</p>
+
+    <h1 id="section-2">二、系统架构</h1>
+
+    <h2 id="section-2-1">2.1 三层链路</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>层</th>
+          <th>技术</th>
+          <th>职责</th>
+          <th>关键指标</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>前端</strong></td>
+          <td>浏览器</td>
+          <td>采集画面、把系数作用到原始帧、显示建议</td>
+          <td>单帧约 129 KB</td>
+        </tr>
+        <tr>
+          <td class="alt"><strong>通道</strong></td>
+          <td class="alt">WebSocket</td>
+          <td class="alt">单帧串行、超时保护、断线重连</td>
+          <td class="alt">协议 3 个字段</td>
+        </tr>
+        <tr>
+          <td><strong>AI 模块</strong></td>
+          <td>MediaPipe + OpenCV + Qwen3-VL-2B</td>
+          <td>看懂画面、算出调整量</td>
+          <td>有效帧 1.4 秒</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="section-2-2">2.2 对外协议</h2>
+
+    <p>请求与响应各一条 JSON，字段极少：</p>
+
+    <p class="code-block">请求：{ "type": "image_frame", "data": "&lt;base64&gt;", "timestamp": 1795534202433 }<br>响应：{ "type": "adjust_command", "brightness": 1.0, "saturation": 1.25, "note": "已适当增加色彩" }</p>
+
+    <p><strong>只有三个字段意味着前端不需要理解 AI 是怎么想的</strong>，任何设备都能接入。</p>
+
+    <h1 id="section-3">三、AI 模块的架构思路</h1>
+
+    <h2 id="section-3-1">3.1 三个工具，各管一件事</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>工具</th>
+          <th>管什么</th>
+          <th>输出什么</th>
+          <th>耗时</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>MediaPipe</strong></td>
+          <td>几何：人在哪、脸多大、正不正</td>
+          <td>人脸框坐标、面积占比、正面程度</td>
+          <td>25 ms</td>
+        </tr>
+        <tr>
+          <td class="alt"><strong>OpenCV</strong></td>
+          <td class="alt">数值：多亮、多艳、有没有过曝</td>
+          <td class="alt">亮度、饱和度、高光占比、阴影占比</td>
+          <td class="alt">10 ms</td>
+        </tr>
+        <tr>
+          <td><strong>Qwen3-VL-2B</strong></td>
+          <td>语义：这是什么光线下拍的</td>
+          <td>场景标签（五选一）+ 一句建议</td>
+          <td>1400 ms</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>三者缺一不可：只靠 OpenCV，测出亮度 110 也不知道算亮还是暗；只靠 Qwen，说得再好听也给不出准确倍率；只靠 MediaPipe，只能告诉你脸在哪。</p>
+
+    <h2 id="section-3-2">3.2 数据怎么在它们之间流动</h2>
+
+    <p>关键在于后一个工具的输入包含前一个工具的输出：</p>
+
+    <p class="code-block">① MediaPipe  输入原始图片 → 输出人脸框与正面程度<br>        ↓ 人脸框传给下一步<br>② OpenCV     输入图片 + 人脸框（只测框内）→ 输出亮度 120.9、饱和 0.395、高光 2.1%<br>        ↓ 数值写进提示词<br>③ Qwen       输入图片 + 前两步的数值与位置 → 输出 scene=indoor_window + 一句建议<br>        ↓ 场景标签传给控制律<br>④ 控制律     输入测量值 + 该场景的目标值 → 输出 brightness=1.0、saturation=1.25</p>
+
+    <p><strong>第③步有个关键细节</strong>：模型不是「看着图猜亮度」，而是我们把亮度数值直接写进提示词告诉它。它的任务因此变成「已知这张脸亮度 120.9、饱和 0.395，结合画面内容判断这是哪种光线环境」。</p>
+
+    <p>把测量交给工具，把判断留给模型。</p>
+
+    <h2 id="section-3-3">3.3 场景标签为什么重要</h2>
+
+    <p>同样测出人脸亮度 110，不同场景下该调到多少完全不同：</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>场景</th>
+          <th style="text-align: right;">目标亮度</th>
+          <th style="text-align: right;">该乘多少</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>户外顺光</td>
+          <td style="text-align: right;">128.0</td>
+          <td style="text-align: right;">1.16</td>
+        </tr>
+        <tr>
+          <td class="alt">户外阴天</td>
+          <td class="alt" style="text-align: right;">122.0</td>
+          <td class="alt" style="text-align: right;">1.11</td>
+        </tr>
+        <tr>
+          <td>室内窗光</td>
+          <td style="text-align: right;">120.0</td>
+          <td style="text-align: right;">1.09</td>
+        </tr>
+        <tr>
+          <td class="alt">室内灯光</td>
+          <td class="alt" style="text-align: right;">116.0</td>
+          <td class="alt" style="text-align: right;">1.05</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>这就是 Qwen 存在的真正意义</strong>——不是给用户一句建议，而是给控制律一个「该有的样子」的基准。如果只用固定目标 120，户外顺光的照片永远会被判「偏暗」，室内灯光又会被推得发白。</p>
+
+    <h2 id="section-3-4">3.4 一次关键转向：从「模型出数值」到「模型出场景」</h2>
+
+    <p>这是项目里最重要的一次调整，也是踩坑最多的地方。</p>
+
+    <h3>原来的做法</h3>
+
+    <p>把图片和测量值一起给模型，让它直接输出 brightness 和 saturation。看起来更简单——一步到位，还能省掉控制律的代码。</p>
+
+    <h3>四组实验推翻了它</h3>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>做过的实验</th>
+          <th>观察到的现象</th>
+          <th>说明的问题</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>同一张图，问两次</td>
+          <td>给出 1.23 和 1.31 两个不同倍率</td>
+          <td>参数不可复现，用户会看到画面自己跳</td>
+        </tr>
+        <tr>
+          <td class="alt">提示词里放 1.0 的示例</td>
+          <td class="alt">所有照片都输出 1.0</td>
+          <td class="alt">模型在照抄示例，不是算出来的</td>
+        </tr>
+        <tr>
+          <td>提示词里放 1.2 的示例</td>
+          <td>所有照片都输出 1.2</td>
+          <td>换个数照样抄，与画面无关</td>
+        </tr>
+        <tr>
+          <td class="alt">强制模型填枚举字段</td>
+          <td class="alt">开始编造（两人背影判成「侧身且脸可见」）</td>
+          <td class="alt">描述性任务也在硬凑答案</td>
+        </tr>
+        <tr>
+          <td><strong>输入分辨率 384 → 768</strong></td>
+          <td><strong>输出完全一致，一个字都没变</strong></td>
+          <td><strong>根本没在看画面细节</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>最后一条最致命：如果模型真的在看画面，细节变清楚后判断应该会变。结果完全一致，说明它给的建议来自训练时的先验印象，与这张照片无关。</p>
+
+    <h3>调整之后</h3>
+
+    <p>模型只做它能做好的事——看懂画面、判断场景、写一句话。数字交给确定性的除法。</p>
+
+    <p class="code-block">模型：这张图是室内窗光，人物偏左，背景有杂物      ← 定性，它擅长<br>规则：目标 120 ÷ 实测 110 = 1.09，夹紧后输出      ← 定量，规则擅长</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>指标</th>
+          <th>调整前</th>
+          <th>调整后</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>参数稳定性</td>
+          <td>同图两次可能不同</td>
+          <td>同图必然相同</td>
+        </tr>
+        <tr>
+          <td class="alt">无效帧耗时</td>
+          <td class="alt">1.4 秒（得跑完模型才知道没脸）</td>
+          <td class="alt">35 毫秒（门控先拦）</td>
+        </tr>
+        <tr>
+          <td>问题定位</td>
+          <td>参数不对时不知道怪谁</td>
+          <td>能分清是测量错还是目标值错</td>
+        </tr>
+        <tr>
+          <td class="alt">可解释性</td>
+          <td class="alt">「模型觉得该提亮」</td>
+          <td class="alt">「亮度 79.2 低于目标 120.9，差 1.5 倍」</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>这次转向总结成一句话：让模型做判断，让规则做计算。</strong> 模型的价值在「理解」，不在「运算」。</p>
+
+    <h2 id="section-3-5">3.5 规则都写在哪、写了什么</h2>
+
+    <p>全部规则集中在两个文件：<span class="mono">ai_pipeline/config.py</span>（数值）与 <span class="mono">ai_pipeline/controller.py</span>（逻辑）。</p>
+
+    <h3>规则组一：门控（6 条，不过就不调模型）</h3>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>条件</th>
+          <th>阈值</th>
+          <th>返回的引导语</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>没检测到人脸</td>
+          <td>—</td>
+          <td>请正对镜头，让脸部完整入镜</td>
+        </tr>
+        <tr>
+          <td class="alt">脸太小</td>
+          <td class="alt">面积 &lt; 3%</td>
+          <td class="alt">请靠近一些，让面部更突出</td>
+        </tr>
+        <tr>
+          <td>侧脸</td>
+          <td>正面程度 &lt; 0.55</td>
+          <td>请正对镜头，避免侧脸</td>
+        </tr>
+        <tr>
+          <td class="alt">逆光</td>
+          <td class="alt">背景亮度 ≥ 脸 × 2.5 且差值 ≥ 35</td>
+          <td class="alt">背光了，请转身面向光源</td>
+        </tr>
+        <tr>
+          <td>太暗</td>
+          <td>脸亮度 &lt; 70</td>
+          <td>光线不足，请面向光源</td>
+        </tr>
+        <tr>
+          <td class="alt">过曝</td>
+          <td class="alt">脸亮度 &gt; 200</td>
+          <td class="alt">脸部过曝，请避开强光直射</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>规则组二：参数计算</h3>
+
+    <p class="code-block">亮度：落在 [90.6, 151.2] 内不动；否则「目标 ÷ 当前」，夹紧到 [0.85, 1.35]<br>高光保护：要提亮但高光占比 &gt; 5.5% 时，提亮幅度 × 0.85；超过 11% 则不提亮<br>饱和度：落在 [0.291, 0.507] 内不动；否则「目标 ÷ 当前」，夹紧到 [0.85, 1.25]</p>
+
+    <p>「落在区间内就不动」这条很关键——避免为了凑中心值做无意义的微调。</p>
+
+    <h3>规则组三：最终那句话（五级优先级）</h3>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>优先级</th>
+          <th>规则</th>
+          <th>判断依据</th>
+          <th>输出示例</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>1</td>
+          <td>几何问题</td>
+          <td>人脸中心 x &lt; 0.15 / &gt; 0.85</td>
+          <td>人物太靠左，请居中一些</td>
+        </tr>
+        <tr>
+          <td class="alt"></td>
+          <td class="alt"></td>
+          <td class="alt">头顶位置 &lt; 0.02</td>
+          <td class="alt">头顶被裁切，请拉远一点</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td></td>
+          <td>脸面积 &lt; 0.06</td>
+          <td>面部偏小，请靠近些</td>
+        </tr>
+        <tr>
+          <td class="alt">2</td>
+          <td class="alt">事实关键词</td>
+          <td class="alt">模型描述含「杂乱 / 抢眼 / 干扰 / 招牌」等 9 个词</td>
+          <td class="alt">背景较乱，换个角度拍</td>
+        </tr>
+        <tr>
+          <td>3</td>
+          <td>参数动作</td>
+          <td>亮度 ≥ 1.08</td>
+          <td>已适当提亮画面</td>
+        </tr>
+        <tr>
+          <td class="alt"></td>
+          <td class="alt"></td>
+          <td class="alt">饱和 ≥ 1.05</td>
+          <td class="alt">已适当增加色彩</td>
+        </tr>
+        <tr>
+          <td>4</td>
+          <td>模型建议</td>
+          <td>且不含「适合拍摄 / 无需调整」等 8 个空话词</td>
+          <td>用模型原话</td>
+        </tr>
+        <tr>
+          <td class="alt">5</td>
+          <td class="alt">兜底</td>
+          <td class="alt">—</td>
+          <td class="alt">构图协调，保持即可</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>模型建议排在最后并设黑名单，是因为它最容易输出空话。</p>
+
+    <h3>规则组四：最后一道保险</h3>
+
+    <p>亮度和饱和度再夹一次范围，文案截断 20 字，为空则给「保持当前画面」。<strong>保证输出格式永远合法。</strong></p>
+
+    <h2 id="section-3-6">3.6 三级兜底</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>情况</th>
+          <th>处理</th>
+          <th>用户看到</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>没脸 / 侧脸 / 太暗</td>
+          <td>门控拦截，不调模型</td>
+          <td>一句引导语，30 毫秒返回</td>
+        </tr>
+        <tr>
+          <td class="alt">模型推理失败</td>
+          <td class="alt">沿用上一次结果</td>
+          <td class="alt">画面不跳变</td>
+        </tr>
+        <tr>
+          <td>超过 15 秒没返回</td>
+          <td>释放通道，保持当前参数</td>
+          <td>不卡死，不闪回原图</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>任何情况下画面都不会崩，最多是不变。</strong></p>
+
+    <h1 id="section-4">四、成果</h1>
+
+    <h2 id="section-4-1">4.1 性能实测</h2>
+
+    <p>测试环境：RTX 5060 Laptop 8 GB、Windows 11。</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>环节</th>
+          <th style="text-align: right;">耗时</th>
+          <th style="text-align: right;">占比</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>端到端</td>
+          <td style="text-align: right;">1.77 ~ 1.90 秒</td>
+          <td style="text-align: right;">100%</td>
+        </tr>
+        <tr>
+          <td class="alt">服务端处理</td>
+          <td class="alt" style="text-align: right;">1.40 ~ 1.52 秒</td>
+          <td class="alt" style="text-align: right;">80%</td>
+        </tr>
+        <tr>
+          <td>其中模型推理</td>
+          <td style="text-align: right;">1.35 ~ 1.43 秒</td>
+          <td style="text-align: right;">76%</td>
+        </tr>
+        <tr>
+          <td class="alt">前端编码 + 传输 + 应用</td>
+          <td class="alt" style="text-align: right;">约 0.35 秒</td>
+          <td class="alt" style="text-align: right;">20%</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>瓶颈明确在模型推理，前端不是瓶颈。</strong></p>
+
+    <h2 id="section-4-2">4.2 准确性验证</h2>
+
+    <p>用 23 张人工挑选的好照片 + 1 张未修饰正脸测试：</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>结果</th>
+          <th style="text-align: right;">张数</th>
+          <th>说明</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>返回 1.0 / 1.0（不调整）</td>
+          <td style="text-align: right;">16</td>
+          <td>系统判定「已经很好」，不乱动</td>
+        </tr>
+        <tr>
+          <td class="alt">做了调整</td>
+          <td class="alt" style="text-align: right;">3</td>
+          <td class="alt">方向全部正确（偏暗提亮、偏灰提饱和、偏浓降饱和）</td>
+        </tr>
+        <tr>
+          <td>侧脸被拦</td>
+          <td style="text-align: right;">3</td>
+          <td>返回引导语，不给错误参数</td>
+        </tr>
+        <tr>
+          <td class="alt">太暗被拦</td>
+          <td class="alt" style="text-align: right;">1</td>
+          <td class="alt">同上</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>目标值的交叉验证</strong>：23 张好照片的人脸亮度中位数为 123.5、饱和度中位数为 0.385，而系统设定的目标是 120.9 与 0.395，两者几乎重合。</p>
+
+    <p>这说明阈值不是拍脑袋定的，而是从「人眼认为好看」的实际分布中推出来的。</p>
+
+    <h2 id="section-4-3">4.3 已交付的形态</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>模块</th>
+          <th>状态</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>AI 模块（门控 / 测量 / 观察 / 控制律）</td>
+          <td>完成</td>
+        </tr>
+        <tr>
+          <td class="alt">WebSocket 通道（单帧串行 / 超时保护 / 断线重连）</td>
+          <td class="alt">完成</td>
+        </tr>
+        <tr>
+          <td>网页前端（实时画面 / 参数渲染 / 自测面板）</td>
+          <td>完成</td>
+        </tr>
+        <tr>
+          <td class="alt">手机端演示（HTTPS + 证书，可直接调摄像头）</td>
+          <td class="alt">完成，真机验证通过</td>
+        </tr>
+        <tr>
+          <td>滤镜风格（四档，纯前端）</td>
+          <td>完成</td>
+        </tr>
+        <tr>
+          <td class="alt">微信小程序</td>
+          <td class="alt">未开始</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>当前可演示形态：手机浏览器打开一个地址，点「实时摄像头」，即可看到画面随光线实时变化并给出建议。</p>
+
+    <h1 id="section-5">五、创新点与价值</h1>
+
+    <h2 id="section-5-1">5.1 四个创新点</h2>
+
+    <p><strong>第一，「看」与「算」的分工设计。</strong> 很多同类方案是让多模态模型直接输出调整参数，实测数值不稳定。本项目反过来：模型只负责语义理解，数值交给确定性规则计算。这带来三个好处——参数稳定（同图必然同参数）、可解释、可调试。</p>
+
+    <p><strong>第二，三级降级机制。</strong> 门控拦截 → 模型失败沿用 → 超时保持。保证任何异常下画面都不崩。</p>
+
+    <p><strong>第三，用「好照片」反推参数阈值。</strong> 不是主观设定「亮度应该 128」，而是收集 23 张公认好看的人像，统计其实际分布，用分布反推目标值。这套方法可复现、可验证。</p>
+
+    <p><strong>第四，把好照片变成回归测试集。</strong> 这 23 张照片现在是一个量化标准：以后任何参数调整，跑一次批量分析，看有多少张从「不调」变成「要调」。超过 3 张就说明调坏了。这让「好不好看」第一次有了可测的指标。</p>
+
+    <h2 id="section-5-2">5.2 三层价值</h2>
+
+    <p><strong>用户价值</strong>：不需要懂摄影，也不需要会后修图。拍之前就知道怎么站、往哪转、光线够不够。</p>
+
+    <p><strong>技术价值</strong>：证明了在 4 GB 显存、1.85 秒延迟的约束下，可以做出一个稳定可用的人像指导系统。这套「模型判断 + 规则计算 + 三级兜底」的骨架可以迁移到任何需要「看懂画面并给出可执行建议」的场景。</p>
+
+    <p><strong>教学价值</strong>：项目完整走了一遍「提出方案 → 实测否定 → 调整架构 → 重新验证」的过程，而且每一步都有数据留痕。这比一次做对的方案更有参考意义。</p>
+
+    <h1 id="section-6">六、拓展与演进（重点）</h1>
+
+    <p>这一章回答一个问题：<strong>这套东西往上还能走多远。</strong></p>
+
+    <h2 id="section-6-1">6.1 先说清楚现在的选择：为什么零训练</h2>
+
+    <p>目前系统对 Qwen 是<strong>零训练使用</strong>——一个参数都没改，用的是官方发布的原始权重，靠提示词引导、靠规则约束。</p>
+
+    <p>对比一下三种做法：</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>零训练（现状）</th>
+          <th>微调（LoRA）</th>
+          <th>从头训练</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>是否改模型权重</td>
+          <td>不改</td>
+          <td>改 1~5% 附加参数</td>
+          <td>全部重来</td>
+        </tr>
+        <tr>
+          <td class="alt">需要标注数据</td>
+          <td class="alt">0 张</td>
+          <td class="alt">几千到几万条</td>
+          <td class="alt">百万级</td>
+        </tr>
+        <tr>
+          <td>算力成本</td>
+          <td>0</td>
+          <td>单卡几小时，几百元</td>
+          <td>几十万起</td>
+        </tr>
+        <tr>
+          <td class="alt">输出稳定性</td>
+          <td class="alt">靠提示词约束</td>
+          <td class="alt">高（固定格式）</td>
+          <td class="alt">高</td>
+        </tr>
+        <tr>
+          <td>可解释性</td>
+          <td>高（规则透明）</td>
+          <td>中（黑盒）</td>
+          <td>低</td>
+        </tr>
+        <tr>
+          <td class="alt">迭代成本</td>
+          <td class="alt">改一行提示词</td>
+          <td class="alt">重新训练</td>
+          <td class="alt">重新训练</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>现在选零训练，不是做不到微调，而是权衡后的结果</strong>：项目第一阶段的目标是先跑通完整链路、拿到可复现的数据。如果一开始就投入微调，很可能在数据标注和训练调参上耗掉全部时间，反而看不到系统全貌。</p>
+
+    <p>但这条路是明确留了口子的，下面逐步展开。</p>
+
+    <h2 id="section-6-2">6.2 如果要微调，该训练什么、不该训练什么</h2>
+
+    <h3>核心判断：让模型做「分类」，不要让模型做「回归」</h3>
+
+    <p>这是整件事最关键的一个技术选择。</p>
+
+    <p><strong>回归</strong>（不建议）：让模型直接输出 <span class="mono">brightness: 1.23</span>。</p>
+
+    <p>问题在于语言模型输出数字，本质是把「1」「.」「2」「3」当成 token 一个个生成，不是在做除法。哪怕微调过，同一张图问两次仍可能给出不同结果。本项目已经用实验验证过这一点。</p>
+
+    <p><strong>分类</strong>（建议）：让模型从固定选项里选。</p>
+
+    <p class="code-block">模型输出：{"exposure": "slightly_dark", "color": "normal", "issue": "background_busy"}<br>规则映射：slightly_dark → ×1.15，background_busy → "背景较乱，换个角度拍"</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th></th>
+          <th>直接出数值</th>
+          <th>出档位</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>输出稳定性</td>
+          <td>每次可能不同</td>
+          <td>必然相同</td>
+        </tr>
+        <tr>
+          <td class="alt">标注难度</td>
+          <td class="alt">极难（1.15 还是 1.20 谁说了算）</td>
+          <td class="alt">容易（选「略暗」比选「1.15」一致得多）</td>
+        </tr>
+        <tr>
+          <td>可解释性</td>
+          <td>黑盒</td>
+          <td>能查到是第几档</td>
+        </tr>
+        <tr>
+          <td class="alt">安全性</td>
+          <td class="alt">可能吐出 3.7</td>
+          <td class="alt">只能在合法档位里选</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>标注一致性是决定性的</strong>：让十个人标注「这张图该乘多少」，答案能差出 0.3；但让他们选「偏暗 / 正常 / 偏亮」，八个人会一致。</p>
+
+    <h3>值得训练的三件事</h3>
+
+    <p><strong>其一，场景分类器（最值得做）。</strong> 现在 Qwen 花 1.4 秒做五选一，这是明显浪费。判场景只有五个枚举值，属于窄任务，不需要 20 亿参数的通用模型。把它蒸馏成专用小分类器，几百张标注图即可，耗时预计降到 100 毫秒量级，准确率不降反升。</p>
+
+    <p><strong>其二，离散档位判断。</strong> 让模型判断「该提亮几档」而不是「该乘几倍」。数据需要几千张，方法用 LoRA 微调。收益是能处理规则写不出来的复杂情况，比如「逆光但脸部有补光」。风险中等，需要保留规则层的夹紧和兜底。</p>
+
+    <p><strong>其三，建议话术。</strong> 现在的建议是规则拼出来的（五级优先级链），微调能让它更自然。但现有规则其实够用，而且可解释，所以优先级不高。</p>
+
+    <h3>不建议训练的一件事</h3>
+
+    <p><strong>不要让模型直接回归数值。</strong> 理由如上：不稳定、难标注、不可解释。即使微调，也必须保留最后的范围夹紧，否则模型可能输出 3.7 这种非法值。</p>
+
+    <h2 id="section-6-3">6.3 技术演进路线</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>阶段</th>
+          <th>做什么</th>
+          <th>预期收益</th>
+          <th>成本</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>已完成</strong></td>
+          <td>零训练 + 规则控制</td>
+          <td>可演示，1.85 秒</td>
+          <td>—</td>
+        </tr>
+        <tr>
+          <td class="alt"><strong>近期</strong></td>
+          <td class="alt">场景分类器蒸馏</td>
+          <td class="alt">参数响应 1.4 秒 → 0.1 秒，体验质变</td>
+          <td class="alt">几百张标注 + 几天</td>
+        </tr>
+        <tr>
+          <td><strong>中期</strong></td>
+          <td>LoRA 微调档位判断</td>
+          <td>覆盖规则写不出的复杂场景</td>
+          <td>几千张 + 一周</td>
+        </tr>
+        <tr>
+          <td class="alt"><strong>长期</strong></td>
+          <td class="alt">端到端模型 + 规则安全层</td>
+          <td class="alt">上限更高</td>
+          <td class="alt">数据 + 算力</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>近期方案的具体形态</h3>
+
+    <p>把「判场景」从通用模型里拆出来之后，架构变成两条线：</p>
+
+    <p class="code-block">快速线：门控 25ms → 测量 10ms → 场景分类 100ms → 控制律 1ms<br>                                              ↓<br>                                    参数先出去，画面先变<br>慢速线：2B 模型写建议（异步） → 晚 1 秒补一条消息更新提示文字</p>
+
+    <p><strong>预期效果：画面从 1.4 秒响应变成 0.15 秒响应。</strong> 这对体验是质变——用户举着手机走动时，画面能跟着实时变，而不是站定等两秒。</p>
+
+    <p>即使暂时不做蒸馏，也可以先把「出参数」和「写建议」拆成两条消息：参数先回，提示后补。协议上只多一个消息类型，前端加一个分支。</p>
+
+    <h2 id="section-6-4">6.4 精度层面的演进</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>现状</th>
+          <th>问题</th>
+          <th>改进方向</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>整张脸求平均亮度</td>
+          <td>刘海、眼镜反光会拉偏数值</td>
+          <td>取 52 个关键点分区（额头 / 脸颊 / 下巴）分别测</td>
+        </tr>
+        <tr>
+          <td class="alt">只看均值</td>
+          <td class="alt">「大部分正常但局部过曝」识别不出</td>
+          <td class="alt">改用直方图，看高光占比分布</td>
+        </tr>
+        <tr>
+          <td>亮度当唯一标准</td>
+          <td>分不清暖光和肤色偏黄</td>
+          <td>加入色温估计</td>
+        </tr>
+        <tr>
+          <td class="alt">侧脸直接拦截</td>
+          <td class="alt">三分之一的照片被挡在外面</td>
+          <td class="alt">用姿态估计判断角度，侧脸改用轮廓区域测光</td>
+        </tr>
+        <tr>
+          <td>夜景高噪点干扰</td>
+          <td>饱和度测量失真</td>
+          <td>测量前先做降噪预处理</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 id="section-6-5">6.5 产品形态演进</h2>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>形态</th>
+          <th>优势</th>
+          <th>代价</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>网页版（当前）</td>
+          <td>零安装，扫码即用</td>
+          <td>需要 HTTPS，手机权限受限</td>
+        </tr>
+        <tr>
+          <td class="alt">微信小程序</td>
+          <td class="alt">传播方便，微信内直接打开</td>
+          <td class="alt">需重写渲染层，实时滤镜实现难度高</td>
+        </tr>
+        <tr>
+          <td>原生 App</td>
+          <td>体验最完整，可调 NPU</td>
+          <td>需打包分发，iOS 上架门槛高</td>
+        </tr>
+        <tr>
+          <td class="alt"><strong>端云混合</strong></td>
+          <td class="alt">端侧实时预览（快），云端精修（准）</td>
+          <td class="alt">架构复杂度上升</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p><strong>最值得投入的是端云混合</strong>：手机 NPU 跑一个蒸馏后的小模型做实时预览，按下快门后再把原图传云端跑完整模型。既解决延迟，又保住精度。</p>
+
+    <h2 id="section-6-6">6.6 场景外延</h2>
+
+    <p>这套「看懂画面 → 给出可执行建议」的能力不只用于拍照：</p>
+
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>场景</th>
+          <th>怎么用</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>直播 / 视频会议</td>
+          <td>实时提示「光线偏暗」「背景太乱」「人坐得太偏」</td>
+        </tr>
+        <tr>
+          <td class="alt">在线面试 / 网课</td>
+          <td class="alt">自动检查构图和光线，避免学生因环境问题吃亏</td>
+        </tr>
+        <tr>
+          <td>无障碍辅助</td>
+          <td>为视障用户提供语音指导：「往左半步，光在你右前方」</td>
+        </tr>
+        <tr>
+          <td class="alt">电商拍摄</td>
+          <td class="alt">商品图自动标准化，减少返工</td>
+        </tr>
+        <tr>
+          <td>证件照</td>
+          <td>合规性检查：背景是否纯色、姿态是否端正、光线是否均匀</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p>底层架构不用改，只是目标值和提示语不同——换一套配置即可。</p>
+
+    <h2 id="section-6-7">6.7 硬件联动</h2>
+
+    <p>如果放开硬件接口，还有更大的空间：</p>
+
+    <ul>
+      <li><strong>补光灯联动</strong>：检测到光线不足直接触发补光灯，而不是只提示用户</li>
+      <li><strong>云台控制</strong>：自动微调角度，把人物推到构图黄金位置</li>
+      <li><strong>多机位</strong>：一个场景多个摄像头，自动选最佳角度</li>
+    </ul>
+
+    <h2 id="section-6-8">6.8 一条可量化的验收标准</h2>
+
+    <p>项目已经建立起一个可复用的评估方法：<strong>把 23 张精选好照片当作回归测试集</strong>。</p>
+
+    <p>以后任何参数调整、任何模型微调，跑一次批量分析，统计有多少张从「不调整」变成「要调整」。超过 3 张就说明调坏了。</p>
+
+    <p>这让「好不好看」这件主观的事，第一次有了可测的指标。<strong>这条标准比任何单项技术改进都更有长期价值。</strong></p>
+
+    <h1 id="section-7">七、当前局限</h1>
+
+    <ol>
+      <li><strong>只支持正脸。</strong> 侧脸会被门控拦下，返回「请正对镜头」。这是有意的取舍——侧脸的亮度测量不准，强行放开会给错参数。</li>
+      <li><strong>分不清「拍砸了」和「故意拍暗」。</strong> 一张刻意的暗调人像会被判为「光线不足」。要解决需引入直方图分布分析。</li>
+      <li><strong>单帧串行，不支持多人同时使用。</strong> 一个模型实例一把锁，第二个人会拿到前一个人的结果。</li>
+      <li><strong>样本量有限。</strong> 23 张好照片 + 4 个场景，统计意义有限，后续需扩充到百张量级。</li>
+    </ol>
+
+    <h1 id="section-8">八、总结</h1>
+
+    <p>这个项目做成的不是一个「AI 修图工具」，而是一套<strong>能在消费级硬件上实时运行的拍摄辅助系统</strong>。</p>
+
+    <p>它的核心不是用了多大的模型，而是<strong>怎么把一个不稳定的模型，放进一条稳定的工程链路里</strong>——用门控省算力，用规则保精度，用兜底保稳定，用协议保通用。</p>
+
+    <p>目前端到端 1.85 秒、显存 4 GB、手机可直接演示，具备完整的可用形态。</p>
+
+    <p>更重要的是，这套架构是可持续演进的：换成更大的模型、加上更多测量维度、接上小程序或 App，底层的「门控 → 测量 → 观察 → 控制律」四步分工不需要推倒重来。</p>
+
+    <p>这也是我们认为它不只是一个课程作业，而是一个可以继续做下去的方向的原因。</p>
+
+  </section>
+
+</body>
+</html>
