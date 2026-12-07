@@ -313,7 +313,8 @@ def do_edit_auto(req: EditAutoRequest):
         # fallback 到 GroundingDINO：拿用户原话当查询词，开放词表搜索。
         if not hits:
             try:
-                hits = grounding.detect(img, req.target)
+                # 用规整后的英文词去搜（模型偶尔会直接输出中文，GroundingDINO 对中文支持弱）
+                hits = grounding.detect(img, target)
                 if hits:
                     LOGGER.info("YOLO 未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
             except Exception as exc:

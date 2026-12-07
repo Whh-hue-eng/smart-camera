@@ -1734,6 +1734,17 @@ function bindEvents() {
 
   /** 语音触发的修图：背景虚化 / 按方位删人 / 其余引导用户点选 */
   async function runVoiceEdit(cmd) {
+    // 还没做成的两类：改颜色、扩展画面。直接说明，不进入编辑模式。
+    // 不能往下走到「具体类别」分支——那里只会把找到的东西去掉，
+    // 说「把衣服变成白色」结果衣服被抹掉，比不做还糟。
+    if (cmd.op === "recolor" || cmd.op === "outpaint") {
+      const tip = cmd.op === "recolor"
+        ? "改颜色还没做好，目前只能去掉东西或虚化背景"
+        : "扩展画面还没做好";
+      showToast(tip);
+      addLog?.(tip, "warn");
+      return;
+    }
     if (!(await confirmEnterEdit())) return;
     await enterEditMode();
     await new Promise((r) => setTimeout(r, 260));

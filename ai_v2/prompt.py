@@ -83,10 +83,13 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 - "去掉/删掉/拿掉/消失/不见了/清掉" → op=remove
 - "换成/替换成/改成…（另一个东西）" → op=replace，description=换成的东西
 - "加一个/放一个/添一个/来一个" → op=add，description=加的东西
-- 要去掉某个具体东西时，target 必须填**该东西的英文单词**，不要用 object 这种泛称。
+- 凡是针对某个具体东西的编辑（去掉、换成别的、改成别的颜色），target 都必须填**那个被处理的东西的英文单词**，
+  不要用 object / auto 这类泛称——泛称没法在图里定位。
   例：瓶子→bottle，杯子→cup，衣架→hanger，书→book，椅子→chair，键盘→keyboard，
       手机→cell phone，鼠标→mouse，遥控器→remote，花盆→potted plant，背包→backpack，
-      雨伞→umbrella，眼镜→glasses，台灯→lamp，玩具→toy
+      雨伞→umbrella，眼镜→glasses，台灯→lamp，玩具→toy，
+      衣服→clothes（上衣也可以写 shirt 或 jacket），裤子→pants，裙子→dress，鞋→shoes，
+      帽子→hat，垃圾桶→trash can，沙发→couch，床→bed，桌子→table，门→door，墙→wall
   认不出英文名时，就用简短英文描述（如 "white hanger"）
 - "虚化/模糊/背景散一点/景深" → op=blur，target=background
 - "改成…色/变成红色/白色一点" → op=recolor，description=颜色
@@ -173,13 +176,19 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 {"type":"edit","op":"remove","target":"skin"}
 
 用户：把后面那个垃圾桶换成花盆
-{"type":"edit","op":"replace","target":"object","description":"花盆"}
+{"type":"edit","op":"replace","target":"trash can","description":"花盆"}
 
 用户：桌上加一杯咖啡
 {"type":"edit","op":"add","target":"auto","description":"一杯咖啡"}
 
 用户：把沙发改成米白色
-{"type":"edit","op":"recolor","target":"object","description":"米白色"}
+{"type":"edit","op":"recolor","target":"couch","description":"米白色"}
+
+用户：把我的衣服变成白色的
+{"type":"edit","op":"recolor","target":"clothes","description":"白色"}
+
+用户：把墙上那件外套去掉
+{"type":"edit","op":"remove","target":"jacket"}
 
 用户：撤销
 {"type":"undo"}
