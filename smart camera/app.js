@@ -317,6 +317,7 @@ const WsClient = {
       if (this.socket !== socket) return;
       const first = !this.connectedOnce;
       this.connectedOnce = true;
+      this.retryCount = 0;
       updateTransportUI("ok", "后端已连接");
       addLog(first ? `已连接后端 ${this.url}` : `后端重连成功 ${this.url}`, "ok");
       TransportManager.releaseInFlight(); // 重连后解锁，避免上一帧卡住导致再也不发
@@ -366,7 +367,12 @@ const WsClient = {
 
   scheduleRetry() {
     clearTimeout(this.retryTimer);
-    this.retryTimer = setTimeout(() => this.connect(), CONFIG.WS_RECONNECT_MS);
+    // 退避重试：1.5 秒起步，每次翻倍，最长 30 秒。
+    // 现在的后端不带 WebSocket，按原来固定的 1.5 秒重试，
+    // 手机页面会一直在后台空转连不上的连接。
+    this.retryCount = Math.min((this.retryCount || 0) + 1, 6);
+    const delay = Math.min(CONFIG.WS_RECONNECT_MS * 2 ** (this.retryCount - 1), 30000);
+    this.retryTimer = setTimeout(() => this.connect(), delay);
   },
 
   isOpen() {
@@ -1151,20 +1157,12 @@ function bindEvents() {
     showToast(state.smoothTransition ? "平滑已开" : "平滑已关");
   });
 
-  // 恢复 1.0 / 1.0
+  // 复位：回到原始画面
+  // 原来这里只把亮度/饱和度设回 1.0，滤镜（filterKey）还留着，
+  // applyBackendPayload 会按旧滤镜把整套风格再算一遍，所以点了像没点。
+  // 现在和语音说「复位」走同一个函数：五个参数 + 滤镜一起归位。
   document.getElementById("resetBtn").addEventListener("click", () => {
-    setManualLock(false);
-    // 四个参数一起归位，不只是亮度和饱和
-    state.targetContrast = 1.0;
-    state.targetTemperature = 0.0;
-    if (typeof refreshTuneButtons === "function") refreshTuneButtons();
-    const nextSeq = ++TransportManager.seq;
-    TransportManager.handleResponse({
-      seq: nextSeq,
-      brightness: 1.0,
-      saturation: 1.0,
-      note: "构图协调，保持即可"
-    });
+    applyReset();
   });
 
   // 快门拍摄并下载当前处理后的图片（含光圈叶片收合 + 柔光快门动效）
@@ -1453,6 +1451,8 @@ function bindEvents() {
     state.targetSaturation = 1.0;
     state.targetContrast = 1.0;
     state.targetTemperature = 0.0;
+    state.targetVignette = 0.0;
+    state.note = "";
     // 滤镜也回「自然」，否则复位后画面仍是日系/黑白，用户会以为没生效。
     // 直接改 state 而不点按钮，避免触发 applyBackendPayload 把参数又覆盖回去。
     state.filterKey = "natural";
@@ -1461,6 +1461,8 @@ function bindEvents() {
     });
     setManualLock(false);
     refreshTuneButtons();
+    sliderBright.value = "1.00";
+    sliderSat.value = "1.00";
     showToast("已复位");
     return true;
   }
@@ -2268,33 +2270,73 @@ function bindEvents() {
   // ----- 语音输入：浏览器识别，不支持时明确告知 -----  // ----- 语音输入：浏览器识别，不支持时明确告知 -----
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognizing = false;
+  // 识别器整个页面只建一个，反复 start/stop 复用。
+  // 原来每点一次麦克风都 new 一个新的（只是把旧的 abort 掉），点十几次之后
+  // 浏览器里还挂着一串识别器，各占一路麦克风，表现为越用越卡。
   let recog = null;
+  let srBroken = false;        // 浏览器识别连不上时置真，之后直接走后端录音
+  let restartAfterEnd = false; // 上一次还没完全结束又点了麦克风：等它结束立刻重开
+  let srUses = 0;              // 复用次数，满了换一个新实例，防止长寿命实例自己变慢
 
   // ----- 后端 ASR 兜底：浏览器识别不可用时，录音上传 -----
   // 国产安卓没有 Google 服务，SpeechRecognition 直接不可用，
   // 这条路是让这类设备也能说话的唯一方式。
   let mediaRecorder = null;
   let audioChunks = [];
-  let recording = false;
+  // idle（空闲）| starting（正在开麦）| recording（录音中）| stopping（正在停）| recognizing（识别中）
+  // 原来只有一个布尔值：开麦的那几百毫秒里连点两下会同时开两路麦克风，先开的那路没人回收。
+  let micState = "idle";
+
+  /** 放开某一路录音占用的麦克风。传 rec 时只处理那一路，不影响正在进行的新录音。 */
+  function releaseMic(rec) {
+    const target = rec || mediaRecorder;
+    if (target && target.stream) {
+      target.stream.getTracks().forEach((t) => t.stop());
+    }
+    if (!rec || rec === mediaRecorder) {
+      mediaRecorder = null;
+      micState = "idle";
+      cmdMicBtn.classList.remove("listening", "recording", "recognizing");
+    }
+  }
 
   async function startBackendRecording() {
+    if (micState !== "idle") {
+      // 连点保护：正在开麦/停录音/识别时不重复开麦
+      if (micState === "recognizing") setCmdHint("正在识别上一句…", "#ffd479");
+      return;
+    }
+    micState = "starting";
+    let stream = null;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       // Safari 只支持 mp4，Chrome 支持 webm，按可用性选
       const mime = MediaRecorder.isTypeSupported("audio/webm")
         ? "audio/webm"
         : MediaRecorder.isTypeSupported("audio/mp4")
           ? "audio/mp4"
           : "";
-      mediaRecorder = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+      const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
       audioChunks = [];
-      mediaRecorder.ondataavailable = (e) => { if (e.data && e.data.size) audioChunks.push(e.data); };
-      mediaRecorder.start();
-      recording = true;
+      rec.ondataavailable = (e) => { if (e.data && e.data.size) audioChunks.push(e.data); };
+      // 录音中途出错（被系统抢走麦克风等）：必须放开这一路，否则它会一直占着麦克风
+      rec.onerror = () => {
+        releaseMic(rec);
+        setCmdHint("录音出错，再试一次", "#ffd479");
+        showVoice("录音出错，再试一次", "fail");
+        hideVoice(1500);
+      };
+      rec.onstop = () => finishBackendRecording(rec);
+      rec.start();
+      mediaRecorder = rec;
+      micState = "recording";
       cmdMicBtn.classList.add("listening", "recording");
       setCmdHint("● 正在录音…说完再点一次", "#ff8080");
       showVoice("正在听…说完再点一次", "recording");
     } catch (err) {
+      // 没走到 rec.start() 就失败时，已经拿到的麦克风要在这里放开
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      releaseMic();
       const name = err && err.name ? err.name : "未知";
       const msg = name === "NotAllowedError"
         ? "麦克风权限被拒绝。请在浏览器设置里允许本站使用麦克风。"
@@ -2308,16 +2350,54 @@ function bindEvents() {
 
   function stopBackendRecording() {
     return new Promise((resolve) => {
-      if (!mediaRecorder || mediaRecorder.state === "inactive") { resolve(null); return; }
+      const rec = mediaRecorder;
+      if (!rec || rec.state === "inactive" || micState !== "recording") {
+        // 状态对不上（比如录音被系统中断）：把可能残留的麦克风放开
+        releaseMic();
+        resolve(null);
+        return;
+      }
+      micState = "stopping";
+      // 兜底：万一停止事件没触发，3 秒后强制放开，不能让界面一直停在「录音中」
+      const guard = setTimeout(() => {
+        if (rec === mediaRecorder && micState === "stopping") {
+          releaseMic(rec);
+          resolve(null);
+        }
+      }, 3000);
+      rec.onstop = () => {
+        clearTimeout(guard);
+        finishBackendRecording(rec).then(resolve);
+      };
+      try {
+        rec.stop();
+      } catch (err) {
+        clearTimeout(guard);
+        releaseMic(rec);
+        resolve(null);
+      }
+    });
+  }
 
-      mediaRecorder.onstop = async () => {
-        recording = false;
-        cmdMicBtn.classList.remove("listening", "recording");
-        cmdMicBtn.classList.add("recognizing");
-        setCmdHint("正在识别…", "#ffd479");
-        showVoice("正在识别…", "working");
+  /** 录音结束后：先放开麦克风，再把这段音频送去识别。 */
+  function finishBackendRecording(rec) {
+    return new Promise((resolve) => {
+      // 只有「用户主动停止」的那一路才需要识别；出错或被代替的那一路直接结束
+      const shouldTranscribe = rec === mediaRecorder && micState === "stopping";
+      const chunks = audioChunks;
+      const type = rec.mimeType || "audio/webm";
+      // 当前这一路：放开麦克风（出错的那一路已在 onerror 里放过，这里不再碰）
+      if (rec === mediaRecorder) releaseMic(rec);
+      if (!shouldTranscribe) { resolve(null); return; }
+
+      micState = "recognizing";
+      cmdMicBtn.classList.add("recognizing");
+      setCmdHint("正在识别…", "#ffd479");
+      showVoice("正在识别…", "working");
+
+      (async () => {
         try {
-          const blob = new Blob(audioChunks, { type: mediaRecorder.mimeType || "audio/webm" });
+          const blob = new Blob(chunks, { type });
           // 太小说明基本没录到声音
           if (blob.size < 2000) {
             setCmdHint("没录到声音，再试一次", "#ffd479");
@@ -2349,13 +2429,10 @@ function bindEvents() {
           setCmdHint("识别失败：" + (err && err.message ? err.message : "网络问题"), "#ffd479");
           resolve(null);
         } finally {
+          micState = "idle";
           cmdMicBtn.classList.remove("recognizing");
-          if (mediaRecorder && mediaRecorder.stream) {
-            mediaRecorder.stream.getTracks().forEach((t) => t.stop());
-          }
         }
-      };
-      mediaRecorder.stop();
+      })();
     });
   }
 
@@ -2387,6 +2464,66 @@ function bindEvents() {
     setCmdHint(text, color);
   }
 
+  /** 建一个识别器并挂好回调。整个页面正常情况下只会调用一次。 */
+  function createRecog() {
+    const r = new SR();
+    r.lang = "zh-CN";
+    r.interimResults = true;
+    r.continuous = false;
+
+    r.onstart = () => {
+      recognizing = true;
+      cmdMicBtn.classList.add("listening", "recording");
+      setCmdHint("正在听…说完自动结束", "#8fe3b0");
+      showVoice("正在听…说完自动结束", "recording");
+    };
+    r.onresult = (e) => {
+      let text = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
+      if (cmdInput) cmdInput.value = text;
+      showVoice(text ? `听到：${text}` : "正在听…", "working");
+      if (e.results[e.results.length - 1].isFinal) {
+        showVoice(`✓ ${text}`, "done");
+        hideVoice(1200);
+        runCommand(text);
+      }
+    };
+    r.onerror = (e) => {
+      // 用户自己再点一下麦克风取消时浏览器会报 aborted，这不是错误，不用提示
+      if (e.error === "aborted") return;
+      const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
+        : e.error === "no-speech" ? "没听到声音，靠近一点再说一次"
+        : e.error === "network" ? "浏览器识别连不上，已切到后端识别，再点一次麦克风试试"
+        : "识别出错：" + e.error;
+      setCmdHint(msg, "#ffd479");
+      showVoice(msg, "fail");
+      hideVoice(1800);
+      // 网络类错误说明浏览器识别在这台手机上走不通：
+      // 标记之后直接走后端录音（原来只提示「已切到后端」，实际并没有切）
+      if (e.error === "network" || e.error === "service-not-allowed") {
+        srBroken = true;
+        if (recog === r) recog = null;
+      }
+    };
+    r.onend = () => {
+      recognizing = false;
+      cmdMicBtn.classList.remove("listening", "recording");
+      hideVoice(1200);
+      if (cmdHint && cmdHint.style.color !== "rgb(255, 212, 121)") setCmdHint(CMD_HINT_DEFAULT, "");
+      if (restartAfterEnd) {
+        restartAfterEnd = false;
+        try { r.start(); } catch (err) { /* 忽略 */ }
+        return;
+      }
+      // 同一个实例用满 25 次就换新的，避免长寿命实例自己变慢
+      if (recog === r && srUses >= 25) {
+        recog = null;
+        srUses = 0;
+      }
+    };
+    return r;
+  }
+
   function bindMic(btn) {
     if (!btn) return;
     btn.addEventListener("click", async (event) => {
@@ -2395,15 +2532,16 @@ function bindEvents() {
       if (document.activeElement && document.activeElement !== cmdMicBtn) {
         document.activeElement.blur();
       }
-      // 浏览器自带识别优先：快、免费、不上传音频
-      if (!SR) {
+      // 浏览器自带识别优先：快、免费、不上传音频。
+      // srBroken 为真表示浏览器识别在这台手机上走不通，直接走后端录音。
+      if (!SR || srBroken) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           const tip = "这个浏览器不支持录音。请用 Chrome / 夸克，并确保地址是 https:// 开头。";
           setCmdHint(tip, "#ffd479");
           window.alert(tip);
           return;
         }
-        if (recording) await stopBackendRecording();
+        if (micState === "recording" || micState === "stopping") await stopBackendRecording();
         else await startBackendRecording();
         return;
       }
@@ -2412,58 +2550,20 @@ function bindEvents() {
         return;
       }
 
-      // 每次按麦克风都会走到这里。如果不先停掉旧实例，
-      // 说十几句之后会累积一堆还在占麦克风的识别器，越用越卡。
-      if (recog) {
-        try { recog.abort(); } catch (e) { /* 已结束的实例 abort 会抛，忽略 */ }
-        recog = null;
-      }
-
-      recog = new SR();
-      recog.lang = "zh-CN";
-      recog.interimResults = true;
-      recog.continuous = false;
-
-      recog.onstart = () => {
-        recognizing = true;
-        cmdMicBtn.classList.add("listening", "recording");
-        setCmdHint("正在听…说完自动结束", "#8fe3b0");
-        showVoice("正在听…说完自动结束", "recording");
-      };
-      recog.onresult = (e) => {
-        let text = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
-        if (cmdInput) cmdInput.value = text;
-        showVoice(text ? `听到：${text}` : "正在听…", "working");
-        if (e.results[e.results.length - 1].isFinal) {
-          showVoice(`✓ ${text}`, "done");
-          hideVoice(1200);
-          runCommand(text);
-        }
-      };
-      recog.onerror = (e) => {
-        const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
-          : e.error === "network" ? "浏览器识别连不上，已切到后端识别，再点一次麦克风试试"
-          : "识别出错：" + e.error;
-        setCmdHint(msg, "#ffd479");
-        showVoice(msg, "fail");
-        hideVoice(1800);
-        // 网络类错误说明这条路走不通，标记一下让下次走录音
-        if (e.error === "network" || e.error === "service-not-allowed") {
-          recog = null;
-        }
-      };
-      recog.onend = () => {
-        recognizing = false;
-        cmdMicBtn.classList.remove("listening", "recording");
-        // 一定要释放，否则下一轮新建时旧实例还挂在上面
-        hideVoice(1200);
-        if (cmdHint && cmdHint.style.color !== "rgb(255, 212, 121)") setCmdHint(CMD_HINT_DEFAULT, "");
-      };
+      // 复用同一个识别器：没有才新建，有就直接再 start()
+      if (!recog) recog = createRecog();
 
       try {
         recog.start();
+        srUses += 1;
       } catch (err) {
+        if (err && err.name === "InvalidStateError") {
+          // 上一次识别还没完全结束：等它结束（onend）后自动重新开始
+          restartAfterEnd = true;
+          return;
+        }
+        // 其他错误：丢掉这个实例，下次点击时重建
+        recog = null;
         setCmdHint("启动识别失败：" + (err && err.message ? err.message : "未知"), "#ffd479");
       }
     });
