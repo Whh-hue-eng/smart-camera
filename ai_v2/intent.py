@@ -13,7 +13,7 @@ from typing import Any, Dict
 
 from pydantic import ValidationError
 
-from . import prompt, runtime
+from . import lexicon, prompt, runtime
 from .schema import (
     EditCommand,
     EnhanceCommand,
@@ -84,6 +84,25 @@ def _to_command(data: Dict[str, Any]):
         return UnknownCommand(reason="字段不合法")
 
 
+def _fill_edit_target(cmd, text: str):
+    """编辑类指令的目标是泛称或为空时，用原话里提到的东西补上。
+
+    例：用户说「帮我把衣架 P 掉」，模型却把目标写成了 object，
+    这里直接从原话里取到「衣架」→ hanger，交给检测模型去找。
+    加东西（add）的目标表示的是位置，不在这里处理。
+    模型已经给出具体东西时，以模型为准。
+    """
+    if not isinstance(cmd, EditCommand) or cmd.op == "add":
+        return cmd
+    if not lexicon.is_generic(cmd.target):
+        return cmd
+    found = lexicon.find_in_text(text)
+    if not found:
+        return cmd
+    LOGGER.info("模型给出的目标是泛称或为空，改用原话里的东西：%s", found)
+    return EditCommand(op=cmd.op, target=found, description=cmd.description, position=cmd.position)
+
+
 def interpret(text: str):
     """主入口：一句话 → 指令对象。
 
@@ -122,6 +141,7 @@ def interpret(text: str):
         return UnknownCommand(reason="输出不是对象")
 
     cmd = _to_command(data)
+    cmd = _fill_edit_target(cmd, text)
     LOGGER.info("指令结果 | %s", cmd.model_dump())
     return cmd
 
