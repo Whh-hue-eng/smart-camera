@@ -665,12 +665,160 @@ let cachedRawImageData = null;
 let reusableOutImageData = previewCtx.createImageData(CONFIG.CANVAS_WIDTH, CONFIG.CANVAS_HEIGHT);
 
 /* =========================================================================
+ * 4.1 相机变焦
+ * 摄像头自己支持变焦（浏览器开放了 zoom 能力）时直接用它，画质由手机保证；
+ * 不支持时退回「数字变焦」：把画面裁开再铺满，倍数越大越模糊。
+ * 双指缩放、加减按钮、双击、滚轮都只改 zoomState.value，
+ * 数字变焦由 renderFrame 读取它来完成，原生变焦在这里交给摄像头。
+ * ========================================================================= */
+const ZOOM_PRESETS = [1, 1.5, 2, 3, 4, 5, 6, 8, 10];
+const DIGITAL_ZOOM_MAX = 3;
+const zoomState = {
+  value: 1,        // 当前倍率
+  min: 1,
+  max: DIGITAL_ZOOM_MAX, // 可用上限：原生变焦按摄像头能力改写
+  native: false,   // true = 用摄像头自己的变焦
+  busy: false,     // 上一次 applyConstraints 还没返回
+  queued: null,    // 这期间最新的目标倍率
+};
+let zoomCtlShown = null;      // 控件当前是否显示（避免每帧都写 DOM）
+let zoomHintPending = false;  // 摄像头刚打开：控件出现时提示一次用法
+let zoomHintTimer = null;
+
+function zoomLabel(v) {
+  return (v >= 10 ? String(Math.round(v)) : String(Math.round(v * 10) / 10)) + "×";
+}
+
+function clampZoom(v) {
+  return Math.min(zoomState.max, Math.max(zoomState.min, v));
+}
+
+/** 把倍率交给摄像头（仅原生变焦）。连续拖动时只保证「最后一次」一定生效。 */
+function applyNativeZoom(v) {
+  const track = state.cameraStream && state.cameraStream.getVideoTracks()[0];
+  if (!track || typeof track.applyConstraints !== "function") return;
+  if (zoomState.busy) { zoomState.queued = v; return; }
+  zoomState.busy = true;
+  try {
+    Promise.resolve(track.applyConstraints({ advanced: [{ zoom: v }] }))
+      .catch(() => { /* 摄像头拒绝这一档时保持原样 */ })
+      .finally(() => {
+        zoomState.busy = false;
+        if (zoomState.queued !== null) {
+          const next = zoomState.queued;
+          zoomState.queued = null;
+          applyNativeZoom(next);
+        }
+      });
+  } catch (err) {
+    zoomState.busy = false;
+  }
+}
+
+function updateZoomUI() {
+  const val = document.getElementById("zoomValBtn");
+  if (!val) return;
+  const v = zoomState.value;
+  val.textContent = zoomLabel(v);
+  val.title = v > zoomState.min + 1e-3 ? "当前 " + zoomLabel(v) + "，点一下回到 1×" : "当前 1×";
+  const out = document.getElementById("zoomOutBtn");
+  const plus = document.getElementById("zoomInBtn");
+  if (out) out.disabled = v <= zoomState.min + 1e-3;
+  if (plus) plus.disabled = v >= zoomState.max - 1e-3;
+}
+
+/** 统一入口：所有缩放操作都走这里，返回实际生效的倍率 */
+function setZoom(next) {
+  if (state.sourceMode !== "camera") return zoomState.value;
+  const v = clampZoom(Number(next) || zoomState.min);
+  zoomState.value = v;
+  if (zoomState.native) applyNativeZoom(v);
+  updateZoomUI();
+  return v;
+}
+
+/** 加减按钮：按档位跳（1 → 1.5 → 2 → 3 → 4 …），到头了提示一句 */
+function stepZoom(dir) {
+  if (state.sourceMode !== "camera") return;
+  const v = zoomState.value;
+  let target;
+  if (dir > 0) {
+    target = ZOOM_PRESETS.find((p) => p > v + 1e-3);
+    if (target === undefined) target = zoomState.max;
+  } else {
+    const lower = ZOOM_PRESETS.filter((p) => p < v - 1e-3);
+    target = lower.length ? lower[lower.length - 1] : zoomState.min;
+  }
+  const next = setZoom(target);
+  if (dir > 0 && next <= v + 1e-3) showToast("已经放到最大 " + zoomLabel(zoomState.max));
+  if (dir < 0 && next >= v - 1e-3) showToast("已经是最小 1×");
+}
+
+function showZoomHint() {
+  const el = document.getElementById("zoomHint");
+  if (!el) return;
+  el.textContent = zoomState.native
+    ? "双指张开/捏合缩放 · 点数字回到 1×"
+    : "双指缩放 · 本机为裁切放大，倍数越大越模糊";
+  el.hidden = false;
+  clearTimeout(zoomHintTimer);
+  zoomHintTimer = setTimeout(() => { el.hidden = true; }, 4500);
+}
+
+function hideZoomHint() {
+  clearTimeout(zoomHintTimer);
+  const el = document.getElementById("zoomHint");
+  if (el) el.hidden = true;
+}
+
+/** 控件只在「实时摄像头」画面显示；进出编辑模式时画面来源会变，所以每帧核对一次（只在变化时写 DOM） */
+function syncZoomControl() {
+  const show = state.sourceMode === "camera" && cameraVideo.readyState >= 2;
+  if (show === zoomCtlShown) return;
+  zoomCtlShown = show;
+  const ctl = document.getElementById("zoomCtl");
+  if (ctl) ctl.hidden = !show;
+  if (!show) { hideZoomHint(); return; }
+  updateZoomUI();
+  if (zoomHintPending) {
+    zoomHintPending = false;
+    showZoomHint();
+  }
+}
+
+/** 摄像头打开后：读取它的变焦能力，决定走原生变焦还是数字变焦，并把倍率复位到 1× */
+function setupZoomForStream(stream) {
+  const track = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+  let cap = null;
+  try {
+    cap = track && typeof track.getCapabilities === "function" ? track.getCapabilities() : null;
+  } catch (err) {
+    cap = null;
+  }
+  const z = cap && cap.zoom;
+  if (z && typeof z.max === "number" && z.max > 1.01) {
+    zoomState.native = true;
+    zoomState.max = Math.min(z.max, ZOOM_PRESETS[ZOOM_PRESETS.length - 1]);
+  } else {
+    zoomState.native = false;
+    zoomState.max = DIGITAL_ZOOM_MAX;
+  }
+  zoomState.min = 1;
+  zoomState.value = 1;
+  zoomState.busy = false;
+  zoomState.queued = null;
+  zoomHintPending = true;
+  updateZoomUI();
+}
+
+/* =========================================================================
  * 5. 渲染循环与画面应用
  * ========================================================================= */
-function drawCoverToRaw(media, mediaW, mediaH) {
+function drawCoverToRaw(media, mediaW, mediaH, zoom = 1) {
   const cw = rawCanvas.width;
   const ch = rawCanvas.height;
-  const scale = Math.max(cw / mediaW, ch / mediaH);
+  // zoom > 1（数字变焦）：把画面画得更大再居中，四周溢出的部分被裁掉
+  const scale = Math.max(cw / mediaW, ch / mediaH) * (zoom > 1 ? zoom : 1);
   const dw = mediaW * scale;
   const dh = mediaH * scale;
   const dx = (cw - dw) / 2;
@@ -715,7 +863,8 @@ function renderFrame() {
   // 2. 刷新原始帧
   let hasFrame = false;
   if (state.sourceMode === "camera" && cameraVideo.readyState >= 2) {
-    drawCoverToRaw(cameraVideo, cameraVideo.videoWidth || 640, cameraVideo.videoHeight || 480);
+    drawCoverToRaw(cameraVideo, cameraVideo.videoWidth || 640, cameraVideo.videoHeight || 480,
+      zoomState.native ? 1 : zoomState.value);
     hasFrame = true;
   } else if (state.staticImage && state.staticImage.complete) {
     if (state.needsStaticRedraw || !cachedRawImageData) {
@@ -746,6 +895,8 @@ function renderFrame() {
   // 右侧刻度尺（纯展示）：归一化到各自合法区间
   meterEl.style.setProperty("--b", ((state.displayBrightness - 0.5) / 1.5).toFixed(4));
   meterEl.style.setProperty("--s", (state.displaySaturation / 2).toFixed(4));
+
+  syncZoomControl();
 
   state.rafId = requestAnimationFrame(renderFrame);
 }
@@ -914,6 +1065,7 @@ async function startCamera() {
       audio: false
     });
     state.cameraStream = stream;
+    setupZoomForStream(stream);
     cameraVideo.srcObject = stream;
     await cameraVideo.play();
     state.sourceMode = "camera";
@@ -3359,3 +3511,89 @@ window.addEventListener("load", () => {
   // 供语音分支调用
   window.runEnhanceOp = (op, scale) => runEnhance(op || "upscale", scale || 4);
 })();
+
+/* =========================================================================
+ * 变焦手势层（2026-12-07 追加）
+ * 只挂在取景画面（#previewCanvas）上，不碰其他控件：
+ *   · 双指张开 / 捏合：连续缩放
+ *   · 双击画面：1× ↔ 2×
+ *   · 电脑上滚轮：缩放
+ *   · 顶部控件的 − / + / 数字：见 stepZoom / setZoom
+ * 说明页、编辑层、语音层、处理中浮层都在画面之上，它们打开时手势自然收不到。
+ * ========================================================================= */
+window.addEventListener("load", () => {
+  const canvas = document.getElementById("previewCanvas");
+  if (!canvas) return;
+
+  const pointers = new Map();   // pointerId → { x, y, moved }
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let pinched = false;          // 这一轮触摸用过双指：松手时不当作点按
+  let lastTapTime = 0;
+  let lastTapX = 0;
+  let lastTapY = 0;
+
+  const canZoom = () => state.sourceMode === "camera";
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (!canZoom()) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, moved: false });
+    if (pointers.size === 2) {
+      pinched = true;
+      const [a, b] = [...pointers.values()];
+      pinchStartDist = Math.hypot(a.x - b.x, a.y - b.y);
+      pinchStartZoom = zoomState.value;
+    }
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 10) p.moved = true;
+    p.x = e.clientX;
+    p.y = e.clientY;
+    if (pointers.size === 2 && pinchStartDist > 0) {
+      const [a, b] = [...pointers.values()];
+      const dist = Math.hypot(a.x - b.x, a.y - b.y);
+      setZoom(pinchStartZoom * (dist / pinchStartDist));
+    }
+  });
+
+  const release = (e) => {
+    const p = pointers.get(e.pointerId);
+    pointers.delete(e.pointerId);
+    if (pointers.size < 2) pinchStartDist = 0;
+    const allUp = pointers.size === 0;
+    const notATap = e.type === "pointercancel" || pinched || !p || p.moved;
+    if (allUp) pinched = false;
+    if (notATap) { lastTapTime = 0; return; }
+
+    // 双击画面：1× ↔ 2×
+    const now = performance.now();
+    const near = Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32;
+    if (now - lastTapTime < 320 && near) {
+      lastTapTime = 0;
+      setZoom(zoomState.value > 1.01 ? 1 : Math.min(2, zoomState.max));
+    } else {
+      lastTapTime = now;
+      lastTapX = e.clientX;
+      lastTapY = e.clientY;
+    }
+  };
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+
+  // 电脑上用滚轮
+  canvas.addEventListener("wheel", (e) => {
+    if (!canZoom()) return;
+    e.preventDefault();
+    setZoom(zoomState.value * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
+
+  document.getElementById("zoomInBtn")?.addEventListener("click", () => stepZoom(1));
+  document.getElementById("zoomOutBtn")?.addEventListener("click", () => stepZoom(-1));
+  document.getElementById("zoomValBtn")?.addEventListener("click", () => {
+    if (state.sourceMode !== "camera") return;
+    setZoom(1);
+  });
+});

@@ -4451,3 +4451,90 @@ body > .test-panel { flex: 0 0 auto; }
 .help-layer:not([hidden]) ~ .corner-btn.compare-float {
   display: none !important;
 }
+
+/* ==========================================================================
+ * 变焦控件（2026-12-07 追加）
+ * 位置：取景框顶部正中。只在实时摄像头画面显示；
+ * 层级低于编辑层(18) / 语音层(30) / 处理中浮层(34) / 说明页(27)，这些层打开时它被盖住。
+ * ========================================================================== */
+.zoom-ctl {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(10, 12, 18, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  font-family: inherit;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.zoom-ctl[hidden] { display: none; }
+
+.zoom-btn {
+  width: 34px;
+  height: 30px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-family: inherit;
+  font-size: 19px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.zoom-btn:active { background: rgba(255, 255, 255, 0.2); }
+.zoom-btn:disabled { opacity: 0.32; }
+
+/* 中间的数字：当前倍率，点一下回到 1× */
+.zoom-val {
+  min-width: 58px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.zoom-val:active { background: rgba(255, 255, 255, 0.2); }
+
+/* 摄像头打开后提示几秒：怎么缩放、点数字怎么复位 */
+.zoom-hint {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(10, 12, 18, 0.5);
+  color: rgba(255, 255, 255, 0.92);
+  font-family: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.zoom-hint[hidden] { display: none; }
+
+/* 画面本体是双指缩放的作用区：touch-action: none 让浏览器不再把这个手势当成网页缩放 */
+#previewCanvas { touch-action: none; }
