@@ -2465,12 +2465,15 @@ function bindEvents() {
   let srInterim = "";          // 当前听到的临时结果（还没定稿）
   let srInterimAt = 0;         // 临时结果最近一次变化的时间
   let srWatch = null;          // 盯着临时结果的定时器
+  let srNoResult = null;       // 开始听之后一直没收到任何文字时的超时定时器
   let srManualStop = false;    // 用户自己又点了一下麦克风：表示取消，不执行
   let srSettled = false;       // 这一句话已经处理完（执行过或已取消）
 
   function srStopWatch() {
     clearInterval(srWatch);
     srWatch = null;
+    clearTimeout(srNoResult);
+    srNoResult = null;
   }
 
   /** 这句话定稿：执行指令。同一句话只会执行一次。 */
@@ -2493,6 +2496,31 @@ function bindEvents() {
   // idle（空闲）| starting（正在开麦）| recording（录音中）| stopping（正在停）| recognizing（识别中）
   // 原来只有一个布尔值：开麦的那几百毫秒里连点两下会同时开两路麦克风，先开的那路没人回收。
   let micState = "idle";
+  // 音量监测：录音时用它判断「说完了没」，做到说完自动结束，不用再点一次
+  let audioCtx = null;
+  let analyser = null;
+  let micSource = null;
+  let silenceTimer = null;
+  const SPEECH_LEVEL = 0.02;         // 音量高于这个算「在说话」
+  const SILENCE_STOP_MS = 1200;      // 说完后停顿多久自动结束
+  const NO_SPEECH_CANCEL_MS = 8000;  // 一直没说话多久自动取消
+
+  /** 在用户点麦克风的那一刻创建声音上下文（必须在点击动作里创建才能正常工作） */
+  function ensureAudio() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch (err) {
+      audioCtx = null;
+    }
+  }
+
+  function stopSilenceWatch() {
+    clearInterval(silenceTimer);
+    silenceTimer = null;
+  }
 
   /** 放开某一路录音占用的麦克风。传 rec 时只处理那一路，不影响正在进行的新录音。 */
   function releaseMic(rec) {
@@ -2501,9 +2529,63 @@ function bindEvents() {
       target.stream.getTracks().forEach((t) => t.stop());
     }
     if (!rec || rec === mediaRecorder) {
+      stopSilenceWatch();
+      if (micSource) {
+        try { micSource.disconnect(); } catch (err) { /* 忽略 */ }
+        micSource = null;
+      }
+      analyser = null;
       mediaRecorder = null;
       micState = "idle";
       cmdMicBtn.classList.remove("listening", "recording", "recognizing");
+    }
+  }
+
+  /** 录音时监测音量：说完停顿一下就自动结束；一直不说话就自动取消 */
+  function startSilenceWatch() {
+    stopSilenceWatch();
+    if (!analyser || !audioCtx || audioCtx.state !== "running") return;
+    const buf = new Float32Array(analyser.fftSize);
+    const startedAt = performance.now();
+    let spoke = false;
+    let silentSince = 0;
+    silenceTimer = setInterval(() => {
+      if (micState !== "recording" || audioCtx.state !== "running") { stopSilenceWatch(); return; }
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      const level = Math.sqrt(sum / buf.length);
+      const now = performance.now();
+      if (level > SPEECH_LEVEL) {
+        spoke = true;
+        silentSince = 0;
+      } else if (spoke && !silentSince) {
+        silentSince = now;
+      }
+      if (spoke && silentSince && now - silentSince >= SILENCE_STOP_MS) {
+        stopSilenceWatch();
+        stopBackendRecording();          // 说完了：自动结束并送去识别
+      } else if (!spoke && now - startedAt >= NO_SPEECH_CANCEL_MS) {
+        cancelBackendRecording("没听到声音，靠近一点再说一次");
+      }
+    }, 100);
+  }
+
+  /** 取消这一段录音：放开麦克风，不送去识别 */
+  function cancelBackendRecording(msg) {
+    stopSilenceWatch();
+    const rec = mediaRecorder;
+    if (!rec) { releaseMic(); return; }
+    rec.onstop = () => releaseMic(rec);
+    try {
+      rec.stop();
+    } catch (err) {
+      releaseMic(rec);
+    }
+    if (msg) {
+      setCmdHint(msg, "#ffd479");
+      showVoice(msg, "fail");
+      hideVoice(1800);
     }
   }
 
@@ -2537,9 +2619,25 @@ function bindEvents() {
       rec.start();
       mediaRecorder = rec;
       micState = "recording";
+
+      // 接上音量监测，用来「说完自动结束」。接不上也不影响录音，只是需要再点一下结束。
+      analyser = null;
+      try {
+        if (audioCtx && audioCtx.state === "running") {
+          micSource = audioCtx.createMediaStreamSource(stream);
+          analyser = audioCtx.createAnalyser();
+          analyser.fftSize = 512;
+          micSource.connect(analyser);
+        }
+      } catch (err) {
+        analyser = null;
+      }
+
       cmdMicBtn.classList.add("listening", "recording");
-      setCmdHint("● 正在录音…说完再点一次", "#ff8080");
-      showVoice("正在听…说完再点一次", "recording");
+      const tip = analyser ? "正在听…说完自动结束" : "● 正在录音…说完再点一次";
+      setCmdHint(tip, analyser ? "#8fe3b0" : "#ff8080");
+      showVoice(tip, "recording");
+      startSilenceWatch();
     } catch (err) {
       // 没走到 rec.start() 就失败时，已经拿到的麦克风要在这里放开
       if (stream) stream.getTracks().forEach((t) => t.stop());
@@ -2699,10 +2797,20 @@ function bindEvents() {
       cmdMicBtn.classList.add("listening", "recording");
       setCmdHint("正在听…说完自动结束", "#8fe3b0");
       showVoice("正在听…说完自动结束", "recording");
+      // 开始听之后 7 秒连一个字都没收到：浏览器的识别多半没有响应。
+      // 主动结束它并提示，不让界面一直停在「正在听」。
+      srNoResult = setTimeout(() => {
+        srNoResult = null;
+        if (recognizing && !srSettled && !srInterim) {
+          try { r.stop(); } catch (err) { /* 忽略 */ }
+          setCmdHint("没听到声音，靠近一点再说一次", "#ffd479");
+        }
+      }, 7000);
     };
     r.onresult = (e) => {
       let text = "";
       for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
+      clearTimeout(srNoResult);
       if (e.results[e.results.length - 1].isFinal) {
         srRunFinal(text);
         return;
@@ -2728,6 +2836,7 @@ function bindEvents() {
       }
     };
     r.onerror = (e) => {
+      srStopWatch();
       // 用户自己再点一下麦克风取消时浏览器会报 aborted，这不是错误，不用提示
       if (e.error === "aborted") return;
       // 已经听到了内容、只是识别器在收尾时报错：不提示，等 onend 直接用听到的内容执行
@@ -2748,7 +2857,18 @@ function bindEvents() {
         srNetFails += 1;
         if (srNetFails >= 2) {
           srBroken = true;
-          setCmdHint("浏览器识别连不上，已切到后端识别，再点一次麦克风试试", "#ffd479");
+          setCmdHint("浏览器识别连不上，已切到服务器识别，再点一次麦克风试试", "#ffd479");
+          // 记住这台设备的浏览器识别不可靠：下次打开页面直接用服务器识别，
+          // 除非用户自己明确选过「自动」
+          try {
+            if (localStorage.getItem("asrMode") !== "auto") localStorage.setItem("asrMode", "server");
+          } catch (err) { /* 忽略 */ }
+          const btn = document.getElementById("asrModeBtn");
+          if (btn) {
+            btn.classList.add("active");
+            const lbl = btn.querySelector(".more-item-label");
+            if (lbl) lbl.textContent = "服务器语音";
+          }
         }
       }
     };
@@ -2787,8 +2907,13 @@ function bindEvents() {
         document.activeElement.blur();
       }
       // 浏览器自带识别优先：快、免费、不上传音频。
-      // srBroken 为真表示浏览器识别在这台手机上走不通，直接走后端录音。
-      if (!SR || srBroken) {
+      // 以下情况直接走服务器识别：
+      //   · 用户在「更多」里选了「只走服务器」（asrForcedServer）
+      //   · 这个浏览器没有自带识别（!SR）
+      //   · 自带识别连续失败过（srBroken）
+      const useServer = !SR || srBroken || asrForcedServer();
+      if (useServer) ensureAudio();   // 趁着还在点击动作里，先把声音上下文建好
+      if (useServer) {
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           const tip = "这个浏览器不支持录音。请用 Chrome / 夸克，并确保地址是 https:// 开头。";
           setCmdHint(tip, "#ffd479");
@@ -3698,5 +3823,32 @@ window.addEventListener("load", () => {
   document.getElementById("zoomValBtn")?.addEventListener("click", () => {
     if (state.sourceMode !== "camera") return;
     setZoom(1);
+  });
+});
+
+/** 语音识别方式：server = 只用服务器上的识别模型；其他 = 自动（优先浏览器自带的识别） */
+function asrForcedServer() {
+  try { return localStorage.getItem("asrMode") === "server"; } catch (err) { return false; }
+}
+
+/* 「更多」面板里的语音识别方式开关：亮起 = 只走服务器识别；熄灭 = 自动。
+   选择会记在这台手机上，下次打开页面仍然有效。 */
+window.addEventListener("load", () => {
+  const asrBtn = document.getElementById("asrModeBtn");
+  if (!asrBtn) return;
+  const syncAsrBtn = () => {
+    const on = asrForcedServer();
+    asrBtn.classList.toggle("active", on);
+    const lbl = asrBtn.querySelector(".more-item-label");
+    if (lbl) lbl.textContent = on ? "服务器语音" : "语音：自动";
+  };
+  syncAsrBtn();
+  asrBtn.addEventListener("click", () => {
+    const on = !asrForcedServer();
+    try {
+      localStorage.setItem("asrMode", on ? "server" : "auto");
+    } catch (err) { /* 存不了就只在本次有效 */ }
+    syncAsrBtn();
+    showToast(on ? "语音改为只用服务器识别" : "语音改为自动选择");
   });
 });

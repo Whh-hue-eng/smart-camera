@@ -6,7 +6,7 @@
   <meta name="description" content="智慧相机 AI 实时拍摄辅助前端原型与联调自测台，内置蓝天白云、抹茶暖棕、富士森系、曜石黑金四套主题。" />
   <meta name="theme-color" content="#ecf4e4" id="metaThemeColor" />
   <title>智慧相机 AI 实时拍摄辅助 · 四季光影摄影台</title>
-  <link rel="stylesheet" href="style.css?v=20261207f" />
+  <link rel="stylesheet" href="style.css?v=20261207g" />
 </head>
 <body>
   <!--
@@ -328,6 +328,13 @@
               </span>
               <span class="more-item-label">修脸</span>
             </button>
+            <!-- 语音识别走哪条路：亮起 = 只用服务器识别；熄灭 = 自动（优先浏览器自带识别） -->
+            <button class="more-item" id="asrModeBtn" type="button" title="语音识别方式">
+              <span class="more-item-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></svg>
+              </span>
+              <span class="more-item-label">语音：自动</span>
+            </button>
           </div>
           <button class="flip-btn" id="switchCamBtn" type="button" title="切换前后摄像头" aria-label="切换前后摄像头">
             <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -623,6 +630,6 @@ window.addEventListener("unhandledrejection", (e) => {
   window.__errors.push("Promise: " + (e.reason && e.reason.message ? e.reason.message : e.reason));
 });
 </script>
-  <script src="app.js?v=20261207f"></script>
+  <script src="app.js?v=20261207g"></script>
 </body>
 </html>
