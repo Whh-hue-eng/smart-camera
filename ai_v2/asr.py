@@ -126,6 +126,10 @@ def transcribe(audio_bytes: bytes, language: str | None = "zh") -> dict:
             audio,
             language=language,
             beam_size=5,
+            # 告诉模型这段录音里会出现哪些词：「超分」「修脸」是自造的短词，
+            # 不提示的话容易被写成同音字或繁体字
+            initial_prompt="以下是普通话的相机语音指令，例如：超分、修一下脸、背景虚化、"
+                           "把瓶子去掉、亮一点、暗一点、暖一点、黑白、复位。",
             vad_filter=True,            # 过滤静音段，避免把电流声识别成字
             vad_parameters={"min_silence_duration_ms": 300},
         )

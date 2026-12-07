@@ -1555,7 +1555,10 @@ function bindEvents() {
    * 最后才判断「太…了」，否则「太亮了」会被当成「调亮」。
    */
   function parseCommand(raw) {
-    const t = String(raw || "").trim();
+    // 语音识别常把「超分」听成同音词（超份 / 抄分），「修脸」听成「休连」，先纠正
+    const t = String(raw || "").trim()
+      .replace(/超[份芬风封锋]|抄分|朝分/g, "超分")
+      .replace(/[修休][一1]?[下]?[脸连莲炼]/g, "修脸");
     if (!t) return null;
 
     if (/(撤销|算了|回去|撤回|上一步)/.test(t)) return { type: "undo" };
@@ -1563,6 +1566,14 @@ function bindEvents() {
 
     for (const [re, key] of CMD_FILTERS) {
       if (re.test(t)) return { type: "filter", key };
+    }
+
+    // 出片：「超分」「修脸」是最常用的两个说法，本地直接命中，不用等后端模型
+    if (/(超分|超清|高清|超[级]?分辨率|变清晰|更清晰|清晰[一]?[点些]|补细节)/.test(t)) {
+      return { type: "enhance", op: "upscale" };
+    }
+    if (/(修脸|美颜|磨皮|脸.{0,3}(糊|花|模糊))/.test(t)) {
+      return { type: "enhance", op: "face" };
     }
 
     let mag = "normal";
@@ -1927,6 +1938,7 @@ function bindEvents() {
       if (local.type === "undo") return applyUndo();
       if (local.type === "reset") return applyReset();
       if (local.type === "filter") return applyFilterKey(local.key);
+      if (local.type === "enhance") return executeRemoteCommand(local);
       if (local.type === "param") {
         const step = CMD_STEPS[local.key][local.magnitude];
         return applyParamDelta(local.key, local.dir * step);
@@ -2430,6 +2442,30 @@ function bindEvents() {
   let srNetFails = 0;          // 浏览器识别连续「连不上」的次数：偶发一次不算，连续两次才换路
   let restartAfterEnd = false; // 上一次还没完全结束又点了麦克风：等它结束立刻重开
   let srUses = 0;              // 复用次数，满了换一个新实例，防止长寿命实例自己变慢
+  // 下面几个只服务于「短指令自动定稿」：浏览器识别对「超分」这种只有两个字的指令，
+  // 常常已经显示出听到的字，却一直等用户继续说，不给最终结果。
+  let srInterim = "";          // 当前听到的临时结果（还没定稿）
+  let srInterimAt = 0;         // 临时结果最近一次变化的时间
+  let srWatch = null;          // 盯着临时结果的定时器
+  let srManualStop = false;    // 用户自己又点了一下麦克风：表示取消，不执行
+  let srSettled = false;       // 这一句话已经处理完（执行过或已取消）
+
+  function srStopWatch() {
+    clearInterval(srWatch);
+    srWatch = null;
+  }
+
+  /** 这句话定稿：执行指令。同一句话只会执行一次。 */
+  function srRunFinal(text) {
+    if (srSettled) return;
+    srSettled = true;
+    srStopWatch();
+    srInterim = "";
+    if (cmdInput) cmdInput.value = text;
+    showVoice(`✓ ${text}`, "done");
+    hideVoice(1200);
+    runCommand(text);
+  }
 
   // ----- 后端 ASR 兜底：浏览器识别不可用时，录音上传 -----
   // 国产安卓没有 Google 服务，SpeechRecognition 直接不可用，
@@ -2638,6 +2674,10 @@ function bindEvents() {
     r.onstart = () => {
       recognizing = true;
       srNetFails = 0;
+      srSettled = false;
+      srManualStop = false;
+      srInterim = "";
+      srInterimAt = 0;
       cmdMicBtn.classList.add("listening", "recording");
       setCmdHint("正在听…说完自动结束", "#8fe3b0");
       showVoice("正在听…说完自动结束", "recording");
@@ -2645,17 +2685,35 @@ function bindEvents() {
     r.onresult = (e) => {
       let text = "";
       for (let i = e.resultIndex; i < e.results.length; i++) text += e.results[i][0].transcript;
+      if (e.results[e.results.length - 1].isFinal) {
+        srRunFinal(text);
+        return;
+      }
+      // 以下是临时结果
+      if (text !== srInterim) {
+        srInterim = text;
+        srInterimAt = performance.now();
+      }
       if (cmdInput) cmdInput.value = text;
       showVoice(text ? `听到：${text}` : "正在听…", "working");
-      if (e.results[e.results.length - 1].isFinal) {
-        showVoice(`✓ ${text}`, "done");
-        hideVoice(1200);
-        runCommand(text);
+
+      // 已经听到内容后开始盯着：1.5 秒内没有新变化，就认为这句话说完了，
+      // 主动让识别器定稿，不再干等它自己结束。
+      if (text && !srWatch) {
+        srWatch = setInterval(() => {
+          if (!recognizing || srSettled) { srStopWatch(); return; }
+          if (srInterim && performance.now() - srInterimAt >= 1500) {
+            srStopWatch();
+            try { r.stop(); } catch (err) { /* 忽略 */ }
+          }
+        }, 250);
       }
     };
     r.onerror = (e) => {
       // 用户自己再点一下麦克风取消时浏览器会报 aborted，这不是错误，不用提示
       if (e.error === "aborted") return;
+      // 已经听到了内容、只是识别器在收尾时报错：不提示，等 onend 直接用听到的内容执行
+      if (srInterim && !srSettled && !srManualStop) return;
       const gone = e.error === "network" || e.error === "service-not-allowed";
       const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
         : e.error === "no-speech" ? "没听到声音，靠近一点再说一次"
@@ -2678,7 +2736,14 @@ function bindEvents() {
     };
     r.onend = () => {
       recognizing = false;
+      srStopWatch();
       cmdMicBtn.classList.remove("listening", "recording");
+      // 主动定稿后浏览器没有再给最终结果：直接用刚才听到的内容执行（用户取消的除外）
+      if (!srSettled && srInterim && !srManualStop) {
+        srRunFinal(srInterim);
+      } else {
+        srInterim = "";
+      }
       hideVoice(1200);
       if (cmdHint && cmdHint.style.color !== "rgb(255, 212, 121)") setCmdHint(CMD_HINT_DEFAULT, "");
       if (restartAfterEnd) {
@@ -2717,6 +2782,7 @@ function bindEvents() {
         return;
       }
       if (recognizing && recog) {
+        srManualStop = true;   // 用户主动取消：已经听到的半句话不执行
         recog.stop();
         return;
       }
