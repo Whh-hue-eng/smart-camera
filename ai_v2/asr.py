@@ -62,6 +62,40 @@ def _load():
         raise RuntimeError(_load_error) from exc
 
 
+def _decode_audio_16k(audio_bytes: bytes):
+    """把浏览器录的音频（webm / mp4）解码成 16kHz 单声道的 float32 数组。
+
+    不把文件直接交给 faster-whisper 解码，是因为它内部会调用
+    av.open(..., metadata_errors="ignore")，而 PyAV 19 起删掉了这个参数，
+    结果每次识别都报 "open() got an unexpected keyword argument 'metadata_errors'"。
+    这里自己解码，任何版本的 PyAV 都不受影响。
+    """
+    import av
+    import numpy as np
+
+    chunks = []
+    with av.open(io.BytesIO(audio_bytes)) as container:
+        audio_streams = container.streams.audio
+        if len(audio_streams) == 0:
+            raise ValueError("录音里没有音轨")
+        resampler = av.AudioResampler(format="s16", layout="mono", rate=16000)
+        for frame in container.decode(audio_streams[0]):
+            for out in resampler.resample(frame):
+                chunks.append(out.to_ndarray())
+        # 重采样器里可能还留着最后一点数据，取不出来也不影响
+        try:
+            for out in resampler.resample(None):
+                chunks.append(out.to_ndarray())
+        except Exception:
+            pass
+
+    if not chunks:
+        return np.zeros(0, dtype=np.float32)
+    # s16 是打包格式，每块形状是 (1, 采样数)，沿采样方向拼接
+    pcm = np.concatenate(chunks, axis=1)
+    return np.ascontiguousarray(pcm.reshape(-1), dtype=np.float32) / 32768.0
+
+
 def transcribe(audio_bytes: bytes, language: str | None = "zh") -> dict:
     """把一段音频转成文字。
 
@@ -78,10 +112,18 @@ def transcribe(audio_bytes: bytes, language: str | None = "zh") -> dict:
         _load()
         t0 = time.time()
 
-        # faster-whisper 接受文件路径或文件对象，这里用 BytesIO 免落盘
-        stream = io.BytesIO(audio_bytes)
+        # 先自己解码成数组再交给模型（见 _decode_audio_16k 的说明）。
+        # 万一自己解码失败，再退回 faster-whisper 自带的解码（旧版 PyAV 下可用）。
+        try:
+            audio = _decode_audio_16k(audio_bytes)
+            if getattr(audio, "size", 1) == 0:
+                raise ValueError("没有解码出声音")
+        except Exception as exc:
+            LOGGER.warning("自行解码音频失败，改用 faster-whisper 自带解码：%s", exc)
+            audio = io.BytesIO(audio_bytes)
+
         segments, info = _model.transcribe(
-            stream,
+            audio,
             language=language,
             beam_size=5,
             vad_filter=True,            # 过滤静音段，避免把电流声识别成字

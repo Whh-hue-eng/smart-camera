@@ -2427,6 +2427,7 @@ function bindEvents() {
   // 浏览器里还挂着一串识别器，各占一路麦克风，表现为越用越卡。
   let recog = null;
   let srBroken = false;        // 浏览器识别连不上时置真，之后直接走后端录音
+  let srNetFails = 0;          // 浏览器识别连续「连不上」的次数：偶发一次不算，连续两次才换路
   let restartAfterEnd = false; // 上一次还没完全结束又点了麦克风：等它结束立刻重开
   let srUses = 0;              // 复用次数，满了换一个新实例，防止长寿命实例自己变慢
 
@@ -2572,13 +2573,24 @@ function bindEvents() {
             runCommand(data.text);
             resolve(data.text);
           } else {
-            setCmdHint(data.message || "没听清，再说一遍", "#ffd479");
-            showVoice(data.message || "没听清，再说一遍", "fail");
+            const msg = data.message || "没听清，再说一遍";
+            setCmdHint(msg, "#ffd479");
+            showVoice(msg, "fail");
             hideVoice(1800);
+            // 服务器识别自己出错（不是「没听清」这类正常反馈）：
+            // 后端这条路不可靠，下次点麦克风改回浏览器识别
+            if (!/没听清|没录到|音频太短/.test(msg)) {
+              srBroken = false;
+              srNetFails = 0;
+              setCmdHint("服务器识别出错，已切回浏览器识别，再点一次麦克风试试", "#ffd479");
+            }
             resolve(null);
           }
         } catch (err) {
           setCmdHint("识别失败：" + (err && err.message ? err.message : "网络问题"), "#ffd479");
+          // 连不上服务器：同样改回浏览器识别
+          srBroken = false;
+          srNetFails = 0;
           resolve(null);
         } finally {
           micState = "idle";
@@ -2625,6 +2637,7 @@ function bindEvents() {
 
     r.onstart = () => {
       recognizing = true;
+      srNetFails = 0;
       cmdMicBtn.classList.add("listening", "recording");
       setCmdHint("正在听…说完自动结束", "#8fe3b0");
       showVoice("正在听…说完自动结束", "recording");
@@ -2643,18 +2656,24 @@ function bindEvents() {
     r.onerror = (e) => {
       // 用户自己再点一下麦克风取消时浏览器会报 aborted，这不是错误，不用提示
       if (e.error === "aborted") return;
+      const gone = e.error === "network" || e.error === "service-not-allowed";
       const msg = e.error === "not-allowed" ? "麦克风权限被拒绝，请允许后重试"
         : e.error === "no-speech" ? "没听到声音，靠近一点再说一次"
-        : e.error === "network" ? "浏览器识别连不上，已切到后端识别，再点一次麦克风试试"
+        : gone ? "浏览器识别连不上，再点一次麦克风试试"
         : "识别出错：" + e.error;
       setCmdHint(msg, "#ffd479");
       showVoice(msg, "fail");
       hideVoice(1800);
-      // 网络类错误说明浏览器识别在这台手机上走不通：
-      // 标记之后直接走后端录音（原来只提示「已切到后端」，实际并没有切）
-      if (e.error === "network" || e.error === "service-not-allowed") {
-        srBroken = true;
+      // 浏览器识别连不上：手机网络抖动时会偶发，所以连续两次才改走后端录音。
+      // 原来一次就连同「切到后端」的提示一起触发，一次抖动就永远回不来了。
+      if (gone) {
+        // 这次出错后不再复用当前实例：下次点击换一个新的再试
         if (recog === r) recog = null;
+        srNetFails += 1;
+        if (srNetFails >= 2) {
+          srBroken = true;
+          setCmdHint("浏览器识别连不上，已切到后端识别，再点一次麦克风试试", "#ffd479");
+        }
       }
     };
     r.onend = () => {
