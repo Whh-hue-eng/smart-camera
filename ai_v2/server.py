@@ -696,6 +696,23 @@ def _startup_warmup():
             inpaint._load()
         except Exception as exc:
             LOGGER.warning("SDXL 未能预热：%s", exc)
+        # 其余模型也提前加载：第一次用到对应功能时不用再干等模型加载
+        import contextlib
+        import torch
+        for name, module, loader in (
+            ("YOLO", detect, detect._load),
+            ("Whisper", asr, asr._load),
+            ("GroundingDINO", grounding, grounding._load),
+            ("Real-ESRGAN", enhance, enhance._load_esrgan),
+            ("GFPGAN", enhance, enhance._load_gfpgan),
+        ):
+            try:
+                with getattr(module, "_lock", contextlib.nullcontext()):
+                    loader()
+                LOGGER.info("%s 预热完成", name)
+            except Exception as exc:
+                LOGGER.warning("%s 未能预热：%s", name, exc)
+        LOGGER.info("预热结束，显存占用 %.1f GB", torch.cuda.memory_allocated() / 1024 ** 3 if torch.cuda.is_available() else 0)
     threading.Thread(target=_run, daemon=True).start()
 
 

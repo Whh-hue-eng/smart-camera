@@ -1568,12 +1568,17 @@ function bindEvents() {
       if (re.test(t)) return { type: "filter", key };
     }
 
-    // 出片：「超分」「修脸」是最常用的两个说法，本地直接命中，不用等后端模型
-    if (/(超分|超清|高清|超[级]?分辨率|变清晰|更清晰|清晰[一]?[点些]|补细节)/.test(t)) {
-      return { type: "enhance", op: "upscale" };
-    }
-    if (/(修脸|美颜|磨皮|脸.{0,3}(糊|花|模糊))/.test(t)) {
+    // 出片：「超分」「修脸」是最常用的两个说法，本地直接命中，不用等后端模型。
+    // 修脸的说法很多（修一下我的脸 / 帮我 P 一下脸 / 把脸变清楚 / 人脸修复）：
+    // 句子里有「脸」并且是在说修整它，就算修脸；带「去掉 / P 掉 / 换成」的仍交给后端。
+    const mentionsFace = /脸/.test(t);
+    const retouchFace = /(修|改|美|磨皮|[Pp]\s?[一下]|修复|清晰|清楚|处理)/.test(t);
+    const editFace = /(去掉|删掉|拿掉|拿走|抹掉|清掉|[Pp]\s?掉|消失|改成|换成)/.test(t);
+    if (/修脸|美颜|磨皮|脸.{0,3}(糊|花|模糊)/.test(t) || (mentionsFace && retouchFace && !editFace)) {
       return { type: "enhance", op: "face" };
+    }
+    if (/(超分|超清|高清|超[级]?分辨率|分辨率|清晰度|变清晰|更清晰|清晰[一]?[点些]|补细节)/.test(t)) {
+      return { type: "enhance", op: "upscale" };
     }
 
     // 句子里有「改画面」的动作词（去掉、换成、虚化…）：交给后端模型。
