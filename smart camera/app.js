@@ -2058,6 +2058,35 @@ function bindEvents() {
   }
 
   /**
+   * 导出「当前所见的画面」：原始帧 + 当前参数（亮度、色彩、对比、暖度、暗角）。
+   * 修图是按未调参数的原始帧计算的，结果回到画面后才再叠加参数，
+   * 所以直接保存修图结果会丢掉亮度、滤镜这些调整；保存前要先经过这里。
+   */
+  function adjustedFrameB64() {
+    const w = rawCanvas.width;
+    const h = rawCanvas.height;
+    const cv = document.createElement("canvas");
+    cv.width = w;
+    cv.height = h;
+    const ctx = cv.getContext("2d", { willReadFrequently: true });
+    ctx.drawImage(rawCanvas, 0, 0);
+    const src = ctx.getImageData(0, 0, w, h);
+    const out = ctx.createImageData(w, h);
+    const on = !state.compareOriginal;
+    PixelProcessor.apply(
+      src.data, out.data,
+      on ? state.displayBrightness : 1,
+      on ? state.displaySaturation : 1,
+      on ? state.displayContrast : 1,
+      on ? state.displayTemperature : 0,
+      on ? state.displayVignette : 0,
+      w
+    );
+    ctx.putImageData(out, 0, 0);
+    return cv.toDataURL("image/jpeg", 0.92).split(",")[1];
+  }
+
+  /**
    * 把编辑结果存进相册。
    * 浏览器不允许直接写系统相册，所以用一次下载来实现——
    * 用户会在相册里看到「编辑_时间戳.jpg」，想存几次存几次，不覆盖。
@@ -2147,7 +2176,7 @@ function bindEvents() {
         "作废"
       );
       if (keep) {
-        saveToAlbum(currentEditResult);
+        saveToAlbum(adjustedFrameB64());   // 存「所见」：修图结果 + 当前的参数调整
         showToast("已保存到相册");
         currentEditResult = null;
         exitEditMode();
@@ -2981,6 +3010,7 @@ function bindEvents() {
   // 注意：这些函数定义在 bindEvents 内部，放在 init 里是访问不到的。
   window.__cam = {
     currentFrameB64,
+    adjustedFrameB64,
     applyEditedImage,
     postJSON,
     setEditHint,
@@ -3676,7 +3706,11 @@ window.addEventListener("load", () => {
     if (!cam) return;
     if (cam.editBusy) return;
 
-    const frame = cam.currentFrameB64();
+    // 超分的结果不回画面，直接用于对比和保存，所以要送「带参数的画面」，
+    // 否则保存的高清图会丢掉亮度、滤镜；修脸的结果会回到画面再叠加参数，仍送原始帧。
+    const frame = op === "upscale" && cam.adjustedFrameB64
+      ? cam.adjustedFrameB64()
+      : cam.currentFrameB64();
     if (!frame) {
       cam.showToast("画面还没准备好");
       return;
