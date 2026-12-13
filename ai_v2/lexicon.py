@@ -96,6 +96,11 @@ def is_generic(target: str | None) -> bool:
     return (target or "").strip().lower() in GENERIC_TARGETS
 
 
+def has_cjk(target: str | None) -> bool:
+    """目标里含有汉字（如模型输出的「rain伞」）：检测模型只认英文，需要改从原话里取。"""
+    return any("\u4e00" <= ch <= "\u9fff" for ch in (target or ""))
+
+
 def find_in_text(text: str) -> str | None:
     """返回原话里「要被处理的那个东西」的英文词；没提到任何已知东西时返回 None。
 

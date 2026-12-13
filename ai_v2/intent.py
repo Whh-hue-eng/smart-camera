@@ -94,7 +94,8 @@ def _fill_edit_target(cmd, text: str):
     """
     if not isinstance(cmd, EditCommand) or cmd.op == "add":
         return cmd
-    if not lexicon.is_generic(cmd.target):
+    # 目标是泛称、为空，或者被写成中英混排（如「rain伞」）时，都从原话里取
+    if not (lexicon.is_generic(cmd.target) or lexicon.has_cjk(cmd.target)):
         return cmd
     found = lexicon.find_in_text(text)
     if not found:
