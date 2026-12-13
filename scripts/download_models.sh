@@ -177,6 +177,9 @@ do_yolo() {
   step "YOLOv8n（实时检测，6MB）"
   dl_url "https://github.com/ultralytics/assets/releases/download/v8.2.0/yolov8n.pt" \
          "$MODELS/yolov8n.pt"
+  step "YOLOv8m（中号检测，52MB；系统默认优先使用，比小号更准）"
+  dl_url "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8m.pt" \
+         "$MODELS/yolov8m.pt"
 }
 
 do_lama() {

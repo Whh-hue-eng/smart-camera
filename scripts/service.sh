@@ -213,9 +213,11 @@ items = [
     ("SAM2", root / "sam2-hiera-large", 500),
     ("Whisper", root / "whisper-medium", 900),
     ("GroundingDINO", root / "grounding-dino-tiny", 500),
+    ("SAM 3（按描述找物体）", root / "sam3", 3000),
     ("Real-ESRGAN", root / "RealESRGAN_x4plus.pth", 50),
     ("GFPGAN", root / "GFPGANv1.4.pth", 250),
     ("YOLOv8n", root / "yolov8n.pt", 4),
+    ("YOLOv8m（默认优先使用）", root / "yolov8m.pt", 40),
 ]
 for name, path, min_mb in items:
     if not path.exists():

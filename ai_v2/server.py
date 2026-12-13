@@ -24,7 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import asr, detect, enhance, grounding, inpaint, intent, lama, lexicon, runtime, segment
+from . import asr, concept, detect, enhance, grounding, inpaint, intent, lama, lexicon, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -309,20 +309,30 @@ def do_edit_auto(req: EditAutoRequest):
     if target not in ("person", "background", "bg"):
         hits = [d for d in all_dets if d["cls"] == target]
 
-        # YOLO 只有 COCO 那 80 类，认不出「衣架」「口红」这类东西。
-        # fallback 到 GroundingDINO：拿用户原话当查询词，开放词表搜索。
+        # 找物体的三级顺序：
+        #   1. YOLO：认 COCO 那 80 类，最快
+        #   2. SAM 3：YOLO 没找到时，按描述直接找出物体和轮廓（一步完成，不用再描边）
+        #   3. GroundingDINO + SAM2：SAM 3 也没有结果时的最后一道
+        if not hits and concept.available():
+            try:
+                hits = concept.detect(img, target)
+                if hits:
+                    LOGGER.info("YOLO 未命中，SAM 3 找到 %d 个「%s」", len(hits), req.target)
+            except Exception as exc:
+                LOGGER.warning("SAM 3 不可用：%s", exc)
+
         if not hits:
             try:
                 # 用规整后的英文词去搜（模型偶尔会直接输出中文，GroundingDINO 对中文支持弱）
                 hits = grounding.detect(img, target)
                 if hits:
-                    LOGGER.info("YOLO 未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
+                    LOGGER.info("前两级未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
             except Exception as exc:
                 LOGGER.warning("GroundingDINO 不可用：%s", exc)
 
         if not hits:
             # 不再罗列「当前能识别的有 xxx」——用户会误以为系统只能识别那几类。
-            # 实际上 YOLO 有 80 类、GroundingDINO 无类别限制，只是这张图没找到。
+            # 实际上前两级没有类别限制，只是这张图没找到。
             return EditAutoResponse(
                 ok=False,
                 elapsed_ms=int((time.time() - t0) * 1000),
@@ -332,7 +342,11 @@ def do_edit_auto(req: EditAutoRequest):
 
         pick = max(hits, key=lambda d: d["area_ratio"])
         try:
-            mask = segment.segment_in_box(img, pick["box"])
+            # SAM 3 的结果自带精确轮廓，直接使用；方框结果再交给 SAM2 描一遍
+            if pick.get("mask") is not None:
+                mask = pick["mask"]
+            else:
+                mask = segment.segment_in_box(img, pick["box"])
         except Exception:
             LOGGER.exception("分割失败")
             return EditAutoResponse(
@@ -676,6 +690,7 @@ def models_status():
         "enhance": enhance.info(),
         "asr": asr.info(),
         "grounding": grounding.info(),
+        "sam3": concept.info(),
     }
 
 
@@ -700,6 +715,7 @@ def _startup_warmup():
             ("YOLO", detect, detect._load),
             ("Whisper", asr, asr._load),
             ("GroundingDINO", grounding, grounding._load),
+            ("SAM 3", concept, concept._load),
             ("Real-ESRGAN", enhance, enhance._load_esrgan),
             ("GFPGAN", enhance, enhance._load_gfpgan),
         ):

@@ -39,6 +39,15 @@ if [ ! -f "$TARGET/yolov8n.pt" ]; then
 else
   echo "[跳过] YOLOv8n 已存在"
 fi
+if [ ! -f "$TARGET/yolov8m.pt" ]; then
+  echo "[下载] YOLOv8m（系统默认优先使用的中号模型）"
+  curl -sL -o "$TARGET/yolov8m.pt" \
+    "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8m.pt" \
+    && echo "      完成 $(du -h "$TARGET/yolov8m.pt" | cut -f1)" \
+    || echo "      失败：YOLOv8m"
+else
+  echo "[跳过] YOLOv8m 已存在"
+fi
 
 # ⑤ 超分：64 MB
 if [ ! -f "$TARGET/RealESRGAN_x4plus.pth" ]; then

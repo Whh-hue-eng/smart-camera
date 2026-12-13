@@ -16,7 +16,10 @@ import numpy as np
 
 LOGGER = logging.getLogger(__name__)
 
-_DEFAULT_WEIGHTS = Path(__file__).resolve().parent.parent / "models" / "yolov8n.pt"
+_MODELS_DIR = Path(__file__).resolve().parent.parent / "models"
+# 优先用中号（m）：小号（n）对书包、雨伞这类东西容易漏检或认错，
+# 中号明显更准而速度几乎不变；没有中号文件时退回小号。
+_DEFAULT_WEIGHTS = _MODELS_DIR / ("yolov8m.pt" if (_MODELS_DIR / "yolov8m.pt").exists() else "yolov8n.pt")
 WEIGHTS = Path(os.getenv("YOLO_WEIGHTS", str(_DEFAULT_WEIGHTS)))
 
 # YOLO 的 80 类里，我们关心的几个
