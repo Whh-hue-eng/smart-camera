@@ -1751,13 +1751,10 @@ function bindEvents() {
 
   /** 语音触发的修图：背景虚化 / 按方位删人 / 其余引导用户点选 */
   async function runVoiceEdit(cmd) {
-    // 还没做成的两类：改颜色、扩展画面。直接说明，不进入编辑模式。
-    // 不能往下走到「具体类别」分支——那里只会把找到的东西去掉，
-    // 说「把衣服变成白色」结果衣服被抹掉，比不做还糟。
-    if (cmd.op === "recolor" || cmd.op === "outpaint") {
-      const tip = cmd.op === "recolor"
-        ? "改颜色还没做好，目前只能去掉东西或虚化背景"
-        : "扩展画面还没做好";
+    // 扩展画面要扩大画布，前端预览与保存都要跟着改，尚未实现，直接说明。
+    // 改颜色已经接入 FLUX：找到目标后按「颜色 + 物体名」重绘，形状保持不变。
+    if (cmd.op === "outpaint") {
+      const tip = "扩展画面还没做好";
       showToast(tip);
       addLog?.(tip, "warn");
       return;
@@ -1860,7 +1857,7 @@ function bindEvents() {
 
       // 生成类（加东西、没说清要把什么换掉时）：记下要加什么，等用户点位置
       const targetVague = !cmd.target || cmd.target === "auto" || cmd.target === "object" || cmd.target === "thing";
-      if (cmd.op === "add" || (cmd.op === "replace" && targetVague)) {
+      if (cmd.op === "add" || ((cmd.op === "replace" || cmd.op === "recolor") && targetVague)) {
         pendingEdit = { op: cmd.op, description: cmd.description || cmd.target || "object" };
         const tip = `点一下要把「${cmd.description || cmd.target || "它"}」加在哪`;
         setEditHint(tip);
@@ -1871,8 +1868,11 @@ function bindEvents() {
 
       // 具体类别（瓶子、水杯、椅子…）：让后端按类别去找；「换成」也走这条路，找到后由 FLUX 重绘
       if (cmd.target && cmd.target !== "person") {
-        const op = cmd.op === "replace" ? "replace" : "remove";
-        setEditHint(op === "replace" ? `正在找「${cmd.target}」，找到后换成${cmd.description || "新内容"}…` : `正在找「${cmd.target}」…`);
+        const op = (cmd.op === "replace" || cmd.op === "recolor") ? cmd.op : "remove";
+        const hint = op === "replace" ? `正在找「${cmd.target}」，找到后换成${cmd.description || "新内容"}…`
+          : op === "recolor" ? `正在找「${cmd.target}」，找到后改成${cmd.description || "新颜色"}…`
+          : `正在找「${cmd.target}」…`;
+        setEditHint(hint);
         res = await postJSON("/edit_auto", {
           image: imageB64,
           target: cmd.target,

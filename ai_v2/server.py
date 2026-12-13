@@ -406,7 +406,12 @@ def do_edit_auto(req: EditAutoRequest):
             # 生成式操作：保留用户要的动作，绝不能降级成「去掉」
             actual = req.op
         try:
-            out = inpaint.run(img, mask, actual, _english_description(req.description), dilate=req.dilate)
+            desc_en = _english_description(req.description)
+            if actual == "recolor" and target:
+                # 改颜色必须把东西的名字一起给模型（「red umbrella」而不是「red colored object」），
+                # 否则它不知道要保留什么，会画成一个不相干的东西
+                desc_en = f"{desc_en} {target}"
+            out = inpaint.run(img, mask, actual, desc_en, dilate=req.dilate)
         except Exception:
             LOGGER.exception("处理失败")
             return EditAutoResponse(

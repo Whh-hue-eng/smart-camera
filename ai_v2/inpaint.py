@@ -24,7 +24,7 @@ LOGGER = logging.getLogger(__name__)
 PROMPT_TEMPLATES = {
     "replace": "{desc}, photorealistic, natural lighting, matching the scene",
     "add": "{desc}, photorealistic, naturally placed, correct perspective",
-    "recolor": "{desc} colored object, photorealistic, matching lighting",
+    "recolor": "{desc}, photorealistic, natural lighting, keep the same shape, size and position",
 }
 
 
