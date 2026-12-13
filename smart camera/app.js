@@ -1869,8 +1869,8 @@ function bindEvents() {
       // 具体类别（瓶子、水杯、椅子…）：让后端按类别去找；「换成」也走这条路，找到后由 FLUX 重绘
       if (cmd.target && cmd.target !== "person") {
         const op = (cmd.op === "replace" || cmd.op === "recolor") ? cmd.op : "remove";
-        const hint = op === "replace" ? `正在找「${cmd.target}」，找到后换成${cmd.description || "新内容"}…`
-          : op === "recolor" ? `正在找「${cmd.target}」，找到后改成${cmd.description || "新颜色"}…`
+        const hint = op === "replace" ? `正在找「${cmd.target}」，找到后换成${cmd.description || "新内容"}（生成约 40 秒）…`
+          : op === "recolor" ? `正在找「${cmd.target}」，找到后改成${cmd.description || "新颜色"}（生成约 40 秒）…`
           : `正在找「${cmd.target}」…`;
         setEditHint(hint);
         res = await postJSON("/edit_auto", {
@@ -2057,11 +2057,14 @@ function bindEvents() {
   const EDIT_BANNER = "画面已暂停 · 点一下或画个圈 · 再点 ✎ 退出";
 
   async function postJSON(path, body) {
+    // 生成式编辑（FLUX）单次约 40 秒，恰逢启动预热时更久，单独放宽到 5 分钟；
+    // 其余请求保持 90 秒，避免出错时干等
+    const timeoutMs = (path === "/edit" || path === "/edit_auto") ? 300000 : 90000;
     const resp = await fetch(API_BASE + path, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(90000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!resp.ok) throw new Error("HTTP " + resp.status);
     return resp.json();
@@ -2346,8 +2349,10 @@ function bindEvents() {
       // 若语音说过「加个什么东西」，这里用点周围一个圆当掩码，走 add；
       // 否则交给 SAM2 分割那个物体，走 remove
       if (pendingEdit) {
-        const px = (evt.clientX - rect.left) / rect.width * drawCanvas.width;
-        const py = (evt.clientY - rect.top) / rect.height * drawCanvas.height;
+        // 原来这里直接用了一个没定义的 rect，一点就抛 ReferenceError，请求根本发不出去
+        const p = canvasPoint(evt);
+        const px = p.x;
+        const py = p.y;
         const r = Math.max(48, drawCanvas.width * 0.06);
         dctx.beginPath();
         dctx.arc(px, py, r, 0, Math.PI * 2);
@@ -2360,7 +2365,7 @@ function bindEvents() {
 
         editBusy = true;
         editLayer.classList.add("busy");
-        setEditHint(`正在生成「${job.description}」…`);
+        setEditHint(`正在生成「${job.description}」，约 40 秒（首次使用更久），请稍候…`);
         try {
           const imageB64 = currentFrameB64();
           const res = await postJSON("/edit", {
