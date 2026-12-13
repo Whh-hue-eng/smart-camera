@@ -28,6 +28,7 @@ T5_FP8 = MODEL_DIR / "t5xxl_fp8_e4m3fn.safetensors"
 DIFFUSERS_DIR = MODEL_DIR / "diffusers"
 
 _lock = threading.Lock()
+_load_lock = threading.Lock()
 _pipe = None
 _load_error: str | None = None
 _last_vram_gb = 0.0
@@ -56,6 +57,15 @@ def _read_fp8_as_bf16(path: Path):
 
 
 def _load():
+    """加载入口：预热和真实请求可能同时到达，加锁防止加载两遍。"""
+    global _pipe
+    if _pipe is not None:
+        return _pipe
+    with _load_lock:
+        return _load_once()
+
+
+def _load_once():
     global _pipe
     if _pipe is not None:
         return _pipe
