@@ -100,6 +100,32 @@ class _no_grad:
         return self._ctx.__exit__(*exc)
 
 
+def offload():
+    """把模型临时挪到内存，让出约 6 GB 显存。
+
+    给 FLUX 这种一次性要吃十几 GB 显存的生成式任务用：
+    跑之前 offload()，跑完 restore()。指令理解不在生成过程中使用，挪动不影响结果。
+    """
+    if _model is None:
+        return
+    import torch
+
+    with _lock:
+        _model.to("cpu")
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+        LOGGER.info("指令理解模型已挪到内存，为生成式任务让出显存")
+
+
+def restore():
+    """offload() 之后把模型挪回显卡。"""
+    if _model is None:
+        return
+    with _lock:
+        _model.to("cuda")
+        LOGGER.info("指令理解模型已挪回显卡")
+
+
 def info():
     """返回运行时状态，供 /health 接口使用。"""
     import torch

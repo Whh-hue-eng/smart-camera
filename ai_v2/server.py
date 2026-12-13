@@ -24,7 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import asr, concept, detect, enhance, grounding, inpaint, intent, lama, lexicon, runtime, segment
+from . import asr, concept, detect, enhance, fluxfill, grounding, inpaint, intent, lama, lexicon, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -202,7 +202,7 @@ def do_edit(req: EditRequest):
         )
 
     try:
-        out = inpaint.run(img, mask, actual_op, req.description, dilate=req.dilate)
+        out = inpaint.run(img, mask, actual_op, _english_description(req.description), dilate=req.dilate)
     except Exception as exc:
         LOGGER.exception("编辑失败")
         return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
@@ -265,6 +265,34 @@ _ZH2EN = {
 }
 
 _GENERIC_TARGETS = {"object", "thing", "item", "stuff", "东西", "物体"}
+
+
+def _english_description(raw: str | None) -> str:
+    """把「换成 / 加上」的内容变成英文短语：FLUX 的文本编码器只认英文。
+
+    先查本地中英词表（零延迟），查不到再让指令理解模型翻译一句（约 0.5 秒）。
+    """
+    t = (raw or "").strip()
+    if not t:
+        return "object"
+    if not lexicon.has_cjk(t):
+        return t
+    hit = lexicon.find_in_text(t)
+    if hit:
+        return hit
+    try:
+        en = runtime.generate(
+            [{"role": "user", "content": (
+                "把下面的中文短语翻译成简短的英文名词短语，只输出英文本身，不要解释、不要句号：\n" + t
+            )}],
+            max_new_tokens=32,
+        ).strip().strip('"').strip("。").strip()
+        if en and not lexicon.has_cjk(en):
+            LOGGER.info("生成内容翻译：%s → %s", t, en)
+            return en
+    except Exception as exc:
+        LOGGER.warning("描述翻译失败，直接用原文：%s", exc)
+    return t
 
 
 def _normalize_target(raw: str) -> str:
@@ -357,7 +385,7 @@ def do_edit_auto(req: EditAutoRequest):
             )
 
         ratio = float(mask.mean())
-        if ratio > 0.08 and not req.force:
+        if ratio > 0.08 and not req.force and req.op in ("remove", "blur"):
             # 也要给预览图：用户得先看到「选中了哪块」，才好判断要不要继续
             prev_img = img.astype(np.float32)
             prev_img[mask] = prev_img[mask] * 0.35 + np.array([255, 60, 60], dtype=np.float32) * 0.65
@@ -374,8 +402,11 @@ def do_edit_auto(req: EditAutoRequest):
             )
 
         actual = "blur" if (ratio > 0.08 and req.force and req.op == "blur") else "remove"
+        if req.op in ("replace", "add", "recolor"):
+            # 生成式操作：保留用户要的动作，绝不能降级成「去掉」
+            actual = req.op
         try:
-            out = inpaint.run(img, mask, actual, req.description, dilate=req.dilate)
+            out = inpaint.run(img, mask, actual, _english_description(req.description), dilate=req.dilate)
         except Exception:
             LOGGER.exception("处理失败")
             return EditAutoResponse(
@@ -693,6 +724,7 @@ def models_status():
         "asr": asr.info(),
         "grounding": grounding.info(),
         "sam3": concept.info(),
+        "flux": fluxfill.info(),
     }
 
 
@@ -708,9 +740,8 @@ def _startup_warmup():
             lama._load()
         except Exception as exc:
             LOGGER.warning("LaMa 未能预热：%s", exc)
-        # SDXL 不再启动时加载：实测它在「去掉东西」上不比 LaMa 强（会凭空生成内容），
-        # 目前只有搁置中的换成 / 加上 / 改颜色会用到，所以改为第一次用到时再加载，
-        # 启动时常驻显存因此少占约 7 GB。
+        # 生成式任务已改用 FLUX.1-Fill（SDXL 已删除）。FLUX 的预热放在本轮最后，
+        # 见下方：它闲置时权重在内存里，不占显存。
         import contextlib
         import torch
         for name, module, loader in (
@@ -728,6 +759,14 @@ def _startup_warmup():
             except Exception as exc:
                 LOGGER.warning("%s 未能预热：%s", name, exc)
         LOGGER.info("预热结束，显存占用 %.1f GB", torch.cuda.memory_allocated() / 1024 ** 3 if torch.cuda.is_available() else 0)
+        # FLUX 放在最后预热：它开了组件级 CPU offload，闲置时权重在内存里、几乎不占显存，
+        # 提前加载好可以避免第一次「换成 / 加上」时等三分钟。权重不在就跳过。
+        if fluxfill.available():
+            try:
+                fluxfill._load()
+                LOGGER.info("FLUX 预热完成（闲置时权重在内存，不占显存）")
+            except Exception as exc:
+                LOGGER.warning("FLUX 未能预热：%s", exc)
     threading.Thread(target=_run, daemon=True).start()
 
 

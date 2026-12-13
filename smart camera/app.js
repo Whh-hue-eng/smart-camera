@@ -1858,8 +1858,9 @@ function bindEvents() {
         }
       }
 
-      // 生成类（加东西）：记下要加什么，等用户点位置
-      if (cmd.op === "add" || cmd.op === "replace") {
+      // 生成类（加东西、没说清要把什么换掉时）：记下要加什么，等用户点位置
+      const targetVague = !cmd.target || cmd.target === "auto" || cmd.target === "object" || cmd.target === "thing";
+      if (cmd.op === "add" || (cmd.op === "replace" && targetVague)) {
         pendingEdit = { op: cmd.op, description: cmd.description || cmd.target || "object" };
         const tip = `点一下要把「${cmd.description || cmd.target || "它"}」加在哪`;
         setEditHint(tip);
@@ -1868,13 +1869,15 @@ function bindEvents() {
         return;
       }
 
-      // 具体类别（瓶子、水杯、椅子…）：让后端按类别去找
+      // 具体类别（瓶子、水杯、椅子…）：让后端按类别去找；「换成」也走这条路，找到后由 FLUX 重绘
       if (cmd.target && cmd.target !== "person") {
-        setEditHint(`正在找「${cmd.target}」…`);
+        const op = cmd.op === "replace" ? "replace" : "remove";
+        setEditHint(op === "replace" ? `正在找「${cmd.target}」，找到后换成${cmd.description || "新内容"}…` : `正在找「${cmd.target}」…`);
         res = await postJSON("/edit_auto", {
           image: imageB64,
           target: cmd.target,
-          op: "remove",
+          op,
+          description: cmd.description || "",
           conf: 0.25,
         });
         // 顺序：先给用户看红色选中区域 → 无条件问是否继续 → 面积超阈值再问虚化

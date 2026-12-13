@@ -127,6 +127,22 @@ def _load():
 
 
 def run(img: np.ndarray, mask: np.ndarray, prompt: str = "", steps: int = NUM_STEPS) -> np.ndarray:
+    """对外入口：负责显存调度与加锁，具体绘制在 _run 里。
+
+    FLUX 运行时峰值约 14 GB，而系统里其余模型常驻约 10 GB，直接叠加会超出 24 GB。
+    所以运行前把指令理解模型（约 6 GB）挪到内存，结束后挪回显卡。
+    """
+    from . import runtime
+
+    with _lock:
+        runtime.offload()
+        try:
+            return _run(img, mask, prompt, steps)
+        finally:
+            runtime.restore()
+
+
+def _run(img: np.ndarray, mask: np.ndarray, prompt: str = "", steps: int = NUM_STEPS) -> np.ndarray:
     """在 mask 为真的区域重绘。
 
     参数
@@ -140,53 +156,52 @@ def run(img: np.ndarray, mask: np.ndarray, prompt: str = "", steps: int = NUM_ST
     import torch
     from PIL import Image
 
-    with _lock:
-        pipe = _load()
-        t0 = time.time()
-        h0, w0 = img.shape[:2]
+    pipe = _load()
+    t0 = time.time()
+    h0, w0 = img.shape[:2]
 
-        # 缩到最长边 MAX_SIDE，且边长是 16 的倍数（VAE 8 倍下采样 + patchify 2）
-        scale = min(1.0, MAX_SIDE / max(h0, w0))
-        w = max(16, int(w0 * scale) // 16 * 16)
-        h = max(16, int(h0 * scale) // 16 * 16)
-        pil = Image.fromarray(img).resize((w, h), Image.LANCZOS)
-        mask_small = cv2.resize(mask.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
+    # 缩到最长边 MAX_SIDE，且边长是 16 的倍数（VAE 8 倍下采样 + patchify 2）
+    scale = min(1.0, MAX_SIDE / max(h0, w0))
+    w = max(16, int(w0 * scale) // 16 * 16)
+    h = max(16, int(h0 * scale) // 16 * 16)
+    pil = Image.fromarray(img).resize((w, h), Image.LANCZOS)
+    mask_small = cv2.resize(mask.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST) > 0
 
-        # 掩码略微外扩并羽化，避免原物体的边缘残留在结果里
-        kernel = np.ones((9, 9), np.uint8)
-        mask_dilated = cv2.dilate(mask_small.astype(np.uint8), kernel, iterations=2) > 0
-        mask_pil = Image.fromarray(mask_dilated.astype(np.uint8) * 255, "L")
+    # 掩码略微外扩，避免原物体的边缘残留在结果里
+    kernel = np.ones((9, 9), np.uint8)
+    mask_dilated = cv2.dilate(mask_small.astype(np.uint8), kernel, iterations=2) > 0
+    mask_pil = Image.fromarray(mask_dilated.astype(np.uint8) * 255, "L")
 
-        text = prompt.strip() or "fill the masked area seamlessly with the surrounding background, keep it natural and consistent"
-        LOGGER.info("FLUX Fill：%dx%d，掩码占比 %.0f%%，提示词「%s」", w, h, 100 * mask_dilated.mean(), text[:60])
+    text = prompt.strip() or "fill the masked area seamlessly with the surrounding background, keep it natural and consistent"
+    LOGGER.info("FLUX Fill：%dx%d，掩码占比 %.0f%%，提示词「%s」", w, h, 100 * mask_dilated.mean(), text[:60])
 
-        result = pipe(
-            prompt=text,
-            image=pil,
-            mask_image=mask_pil,
-            height=h,
-            width=w,
-            num_inference_steps=steps,
-            guidance_scale=GUIDANCE_SCALE,
-            max_sequence_length=256,
-            output_type="np",
-        ).images[0]
-        if result.max() <= 1.5:  # 0~1 浮点 → 0~255
-            result = (result * 255).round()
-        out = result.astype(np.uint8)
+    result = pipe(
+        prompt=text,
+        image=pil,
+        mask_image=mask_pil,
+        height=h,
+        width=w,
+        num_inference_steps=steps,
+        guidance_scale=GUIDANCE_SCALE,
+        max_sequence_length=256,
+        output_type="np",
+    ).images[0]
+    if result.max() <= 1.5:  # 0~1 浮点 → 0~255
+        result = (result * 255).round()
+    out = result.astype(np.uint8)
 
-        # 只把选中区域贴回原图，其余像素保持不动，规避模型对未选区域的轻微色偏
-        out_full = cv2.resize(out, (w0, h0), interpolation=cv2.INTER_LANCZOS4)
-        blend = cv2.GaussianBlur(mask.astype(np.uint8) * 255, (21, 21), 0).astype(np.float32) / 255.0
-        blend = blend[..., None]
-        final = (out_full.astype(np.float32) * blend + img.astype(np.float32) * (1 - blend)).round().astype(np.uint8)
+    # 只把选中区域贴回原图，其余像素保持不动，规避模型对未选区域的轻微色偏
+    out_full = cv2.resize(out, (w0, h0), interpolation=cv2.INTER_LANCZOS4)
+    blend = cv2.GaussianBlur(mask.astype(np.uint8) * 255, (21, 21), 0).astype(np.float32) / 255.0
+    blend = blend[..., None]
+    final = (out_full.astype(np.float32) * blend + img.astype(np.float32) * (1 - blend)).round().astype(np.uint8)
 
-        if torch.cuda.is_available():
-            _last_vram_gb = torch.cuda.max_memory_allocated() / 1024 ** 3
-            torch.cuda.reset_peak_memory_stats()
-        _last_elapsed = time.time() - t0
-        LOGGER.info("FLUX Fill 完成，耗时 %.1f 秒，峰值显存 %.1f GB", _last_elapsed, _last_vram_gb)
-        return final
+    if torch.cuda.is_available():
+        _last_vram_gb = torch.cuda.max_memory_allocated() / 1024 ** 3
+        torch.cuda.reset_peak_memory_stats()
+    _last_elapsed = time.time() - t0
+    LOGGER.info("FLUX Fill 完成，耗时 %.1f 秒，峰值显存 %.1f GB", _last_elapsed, _last_vram_gb)
+    return final
 
 
 def info() -> dict:
