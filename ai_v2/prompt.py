@@ -181,6 +181,12 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 用户：桌上加一杯咖啡
 {"type":"edit","op":"add","target":"auto","description":"一杯咖啡"}
 
+用户：在墙上画一幅画
+{"type":"edit","op":"add","target":"auto","description":"一幅画"}
+
+用户：画一只猫
+{"type":"edit","op":"add","target":"auto","description":"一只猫"}
+
 用户：把沙发改成米白色
 {"type":"edit","op":"recolor","target":"couch","description":"米白色"}
 

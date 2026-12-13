@@ -104,6 +104,54 @@ def _fill_edit_target(cmd, text: str):
     return EditCommand(op=cmd.op, target=found, description=cmd.description, position=cmd.position)
 
 
+def _rule_based_edit(text: str):
+    """模型没听懂时的中文规则兜底。
+
+    实测 Qwen2.5-3B 对生成类说法很不稳定：「在白墙上画一幅画」能懂，
+    「在墙上画一幅画」「帮我在墙上挂一幅画」「画一只猫」就返回未知类型。
+    这类句式非常固定，用规则认一次比反复调提示词更可靠。
+    """
+    t = re.sub(r"\s+", "", text or "")
+    t = re.sub(r"^(请|帮我|麻烦|给我|我想|我要|能不能|可以|我想让你)", "", t)
+    if not t:
+        return None
+
+    # 把 X 换成 / 变成 Y：换成具体东西是 replace，变成某种颜色是 recolor
+    m = re.search(r"(?:把|将)(?P<src>.+?)(?:换成|替换成|变成|改成|变为)(?P<dst>.+)$", t)
+    if m:
+        dst = m.group("dst").strip("。！!，,")
+        # 「把照片改成黑白 / 日系」是换滤镜，不是生成，交给前端的滤镜规则
+        if re.search(r"黑白|单色|日系|复古|胶片|电影|清透|冷白|港风|高级感|暖", dst):
+            return None
+        target = lexicon.find_in_text(m.group("src")) or "object"
+        op = "recolor" if re.search(r"(色|颜色)$", dst) else "replace"
+        return EditCommand(op=op, target=target, description=dst)
+
+    # 加 / 画 / 挂 / 放 一个东西：动词 + 量词 + 名词
+    # 先排除参数类说法，避免「加点亮度」「加一点暖色」被当成加东西
+    if re.search(r"亮度|饱和|对比|色温|色彩|暖|冷|亮|暗|滤镜|清晰|分辨率|超分|修脸|曝光", t):
+        return None
+    m = re.search(
+        r"(?:加|添加|画|挂|放|摆|种|装|贴)(?:上|出)?[一俩]?[个幅只杯副张块朵盆座台条把颗]?\s*([一-龥A-Za-z0-9]{1,12})",
+        t,
+    )
+    if m:
+        desc = m.group(1).strip("。！!，,")
+        if desc and desc not in ("上", "一下", "点"):
+            return EditCommand(op="add", target="object", description=desc)
+    return None
+
+
+def _fallback(text: str, reason: str):
+    """模型没给出可用结果时，先走中文规则，规则也不认才报 unknown。"""
+    cmd = _rule_based_edit(text)
+    if cmd is not None:
+        cmd = _fill_edit_target(cmd, text)
+        LOGGER.info("模型未理解，中文规则命中 | %s", cmd.model_dump())
+        return cmd
+    return UnknownCommand(reason=reason)
+
+
 def interpret(text: str):
     """主入口：一句话 → 指令对象。
 
@@ -130,18 +178,20 @@ def interpret(text: str):
 
     js = _extract_json(raw)
     if js is None:
-        return UnknownCommand(reason="输出里没有 JSON")
+        return _fallback(text, "输出里没有 JSON")
 
     try:
         data = json.loads(js)
     except json.JSONDecodeError:
         LOGGER.warning("JSON 解析失败：%r", js)
-        return UnknownCommand(reason="JSON 格式错误")
+        return _fallback(text, "JSON 格式错误")
 
     if not isinstance(data, dict):
-        return UnknownCommand(reason="输出不是对象")
+        return _fallback(text, "输出不是对象")
 
     cmd = _to_command(data)
+    if isinstance(cmd, UnknownCommand):
+        return _fallback(text, cmd.reason)
     cmd = _fill_edit_target(cmd, text)
     LOGGER.info("指令结果 | %s", cmd.model_dump())
     return cmd
