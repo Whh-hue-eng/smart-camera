@@ -252,7 +252,11 @@ except Exception:
     print('  拿不到 /models 内容'); raise SystemExit
 for k, v in d.items():
     if isinstance(v, dict):
-        loaded = v.get('loaded', v.get('available'))
+        if k == 'enhance':
+            # 出片是两个子模型（超分、修脸），两个都加载了才算就绪
+            loaded = all(bool((v.get(n) or {}).get('loaded')) for n in ('esrgan', 'gfpgan'))
+        else:
+            loaded = v.get('loaded', v.get('available'))
         err = v.get('load_error')
         state = 'ok' if loaded else ('未加载（首次调用时加载）' if not err else '错误')
         print(f'  {k:<14} {state}')
