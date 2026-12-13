@@ -323,8 +323,10 @@ def do_edit_auto(req: EditAutoRequest):
 
         if not hits:
             try:
-                # 用规整后的英文词去搜（模型偶尔会直接输出中文，GroundingDINO 对中文支持弱）
-                hits = grounding.detect(img, target)
+                # 用规整后的英文词去搜（模型偶尔会直接输出中文，GroundingDINO 对中文支持弱）。
+                # 这是最后一道，门槛比默认高：实测它在没有目标物体的图里也会「找到」，
+                # 门槛从 0.28 提到 0.35 可以去掉一部分这种误认。
+                hits = grounding.detect(img, target, box_threshold=0.35, text_threshold=0.3)
                 if hits:
                     LOGGER.info("前两级未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
             except Exception as exc:
