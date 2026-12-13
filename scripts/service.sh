@@ -257,6 +257,9 @@ for k, v in d.items():
         if k == 'enhance':
             # 出片是两个子模型（超分、修脸），两个都加载了才算就绪
             loaded = all(bool((v.get(n) or {}).get('loaded')) for n in ('esrgan', 'gfpgan'))
+        elif k == 'inpaint':
+            # 填补引擎是一个分工入口：去掉用 LaMa、生成用 FLUX，看 LaMa 是否就绪
+            loaded = v.get('lama_loaded')
         else:
             loaded = v.get('loaded', v.get('available'))
         err = v.get('load_error')
