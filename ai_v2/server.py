@@ -24,7 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import asr, detect, enhance, grounding, inpaint, intent, lama, runtime, segment
+from . import asr, detect, enhance, grounding, inpaint, intent, lama, lexicon, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
@@ -315,6 +315,15 @@ def do_edit_auto(req: EditAutoRequest):
             try:
                 # 用规整后的英文词去搜（模型偶尔会直接输出中文，GroundingDINO 对中文支持弱）
                 hits = grounding.detect(img, target)
+                if not hits:
+                    # 第一遍没找到：放宽门槛，并把同一个东西的几种说法一起再找一次。
+                    # 实测中「黑色的雨伞」这类颜色深、只露出一部分的物体，第一遍容易漏掉。
+                    hits = grounding.detect(
+                        img, lexicon.search_phrases(target),
+                        box_threshold=0.2, text_threshold=0.15,
+                    )
+                    if hits:
+                        LOGGER.info("放宽条件后找到 %d 个「%s」", len(hits), target)
                 if hits:
                     LOGGER.info("YOLO 未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
             except Exception as exc:
@@ -691,12 +700,9 @@ def _startup_warmup():
             lama._load()
         except Exception as exc:
             LOGGER.warning("LaMa 未能预热：%s", exc)
-        # SDXL 6.5GB，加载慢但只发生一次；先加载着，第一次编辑就不用干等
-        try:
-            inpaint._load()
-        except Exception as exc:
-            LOGGER.warning("SDXL 未能预热：%s", exc)
-        # 其余模型也提前加载：第一次用到对应功能时不用再干等模型加载
+        # SDXL 不再启动时加载：实测它在「去掉东西」上不比 LaMa 强（会凭空生成内容），
+        # 目前只有搁置中的换成 / 加上 / 改颜色会用到，所以改为第一次用到时再加载，
+        # 启动时常驻显存因此少占约 7 GB。
         import contextlib
         import torch
         for name, module, loader in (

@@ -814,7 +814,7 @@ function setupZoomForStream(stream) {
 /* =========================================================================
  * 5. 渲染循环与画面应用
  * ========================================================================= */
-function drawCoverToRaw(media, mediaW, mediaH, zoom = 1) {
+function drawCoverToRaw(media, mediaW, mediaH, zoom = 1, mirror = false) {
   const cw = rawCanvas.width;
   const ch = rawCanvas.height;
   // zoom > 1（数字变焦）：把画面画得更大再居中，四周溢出的部分被裁掉
@@ -824,7 +824,16 @@ function drawCoverToRaw(media, mediaW, mediaH, zoom = 1) {
   const dx = (cw - dw) / 2;
   const dy = (ch - dh) / 2;
   rawCtx.clearRect(0, 0, cw, ch);
-  rawCtx.drawImage(media, dx, dy, dw, dh);
+  if (mirror) {
+    // 前置摄像头按镜子的方式显示：人往左移，画面里也往左移（和普通相机的自拍预览一致）
+    rawCtx.save();
+    rawCtx.translate(cw, 0);
+    rawCtx.scale(-1, 1);
+    rawCtx.drawImage(media, dx, dy, dw, dh);
+    rawCtx.restore();
+  } else {
+    rawCtx.drawImage(media, dx, dy, dw, dh);
+  }
   cachedRawImageData = rawCtx.getImageData(0, 0, cw, ch);
 }
 
@@ -864,7 +873,7 @@ function renderFrame() {
   let hasFrame = false;
   if (state.sourceMode === "camera" && cameraVideo.readyState >= 2) {
     drawCoverToRaw(cameraVideo, cameraVideo.videoWidth || 640, cameraVideo.videoHeight || 480,
-      zoomState.native ? 1 : zoomState.value);
+      zoomState.native ? 1 : zoomState.value, state.facingMode === "user");
     hasFrame = true;
   } else if (state.staticImage && state.staticImage.complete) {
     if (state.needsStaticRedraw || !cachedRawImageData) {
@@ -1555,8 +1564,11 @@ function bindEvents() {
    * 最后才判断「太…了」，否则「太亮了」会被当成「调亮」。
    */
   function parseCommand(raw) {
-    // 语音识别常把「超分」听成同音词（超份 / 抄分），「修脸」听成「休连」，先纠正
+    // 语音识别常把「超分」听成同音词（超份 / 抄分），「修脸」听成「休连」，先纠正。
+    // 「P 掉」「P 一下」中间常被插入空格，也要先去掉，
+    // 否则「P 掉黑色的雨伞」认不出是改画面，句子里的「黑」会被当成调暗。
     const t = String(raw || "").trim()
+      .replace(/[PpＰｐ]\s+([掉一下])/g, "P$1")
       .replace(/超[份芬风封锋]|抄分|朝分/g, "超分")
       .replace(/[修休][一1]?[下]?[脸连莲炼]/g, "修脸");
     if (!t) return null;
