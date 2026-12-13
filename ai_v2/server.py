@@ -315,12 +315,6 @@ def do_edit_auto(req: EditAutoRequest):
             try:
                 # 用规整后的英文词去搜（模型偶尔会直接输出中文，GroundingDINO 对中文支持弱）
                 hits = grounding.detect(img, target)
-                if not hits:
-                    # 第一遍没找到：把同一个东西的几种常见说法放在一起再找一次。
-                    # 门槛不放宽：实测放宽到 0.2 后，没有雨伞的图里也会「找到」雨伞。
-                    hits = grounding.detect(img, lexicon.search_phrases(target))
-                    if hits:
-                        LOGGER.info("换用多种说法后找到 %d 个「%s」", len(hits), target)
                 if hits:
                     LOGGER.info("YOLO 未命中，GroundingDINO 找到 %d 个「%s」", len(hits), req.target)
             except Exception as exc:

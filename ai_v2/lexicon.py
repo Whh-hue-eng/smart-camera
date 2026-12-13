@@ -61,37 +61,6 @@ _ACTION_RE = re.compile(
     r"|换成|替换成|改成|变成|改色|涂成|染成|虚化|模糊"
 )
 
-# 同一个东西的多种英文说法。慢的检测模型第一遍没找到时，把这些说法一起再找一次。
-_SYNONYMS = {
-    "umbrella": "umbrella. parasol. rain umbrella.",
-    "trash can": "trash can. garbage bin. bin. trash bin.",
-    "clothes": "clothes. shirt. jacket. clothing.",
-    "shoes": "shoes. shoe. sneaker.",
-    "hat": "hat. cap.",
-    "hanger": "hanger. clothes hanger.",
-    "bottle": "bottle. water bottle. plastic bottle.",
-    "cup": "cup. mug. drinking glass.",
-    "handbag": "handbag. bag. purse.",
-    "backpack": "backpack. school bag.",
-    "cell phone": "cell phone. mobile phone. smartphone.",
-    "laptop": "laptop. notebook computer.",
-    "mouse": "computer mouse.",
-    "lamp": "lamp. desk lamp.",
-    "chair": "chair. seat. stool.",
-    "vase": "vase. flower vase.",
-    "potted plant": "potted plant. houseplant.",
-    "earphones": "earphones. earbuds. headphones.",
-    "suitcase": "suitcase. luggage.",
-    "pillow": "pillow. cushion.",
-}
-
-
-def search_phrases(target: str) -> str:
-    """把英文目标词扩成几种常见说法，供检测模型一起搜索；没有同义词时原样返回。"""
-    key = (target or "").strip().lower()
-    return _SYNONYMS.get(key, key)
-
-
 def is_generic(target: str | None) -> bool:
     return (target or "").strip().lower() in GENERIC_TARGETS
 
