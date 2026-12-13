@@ -61,6 +61,11 @@ def run(image_rgb: np.ndarray, mask: np.ndarray) -> np.ndarray:
         m = Image.fromarray((mask.astype(np.uint8) * 255), "L").convert("L")
         out = _model(img, m)
 
+    # 这个库内部会把图片补齐到 8 的倍数，某些尺寸下返回的结果没有裁回原尺寸，
+    # 结果与原图尺寸对不上会报错，并被当成「LaMa 失败」而退回 SDXL。
+    # 这里统一缩回原尺寸，保证逐像素对得上。
+    if out.size != img.size:
+        out = out.resize(img.size, Image.LANCZOS)
     arr = np.array(out)
     if arr.ndim == 3 and arr.shape[2] == 4:
         arr = arr[:, :, :3]
