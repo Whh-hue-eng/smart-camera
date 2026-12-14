@@ -24,7 +24,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from . import asr, concept, detect, enhance, fluxfill, grounding, inpaint, intent, lama, lexicon, runtime, segment
+from . import asr, concept, detect, enhance, fluxfill, grounding, inpaint, intent, lama, lexicon, prompt, runtime, segment
 
 logging.basicConfig(
     level=logging.INFO,
