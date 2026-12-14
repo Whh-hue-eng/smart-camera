@@ -2268,6 +2268,27 @@ body.clean .topbar .brand { opacity: 0.78; }
 }
 
 
+/* ===== 生成类编辑：选区方式（框选 / 圈选） ===== */
+.gen-tools {
+  position: absolute;
+  top: 62px;
+  right: 10px;
+  display: flex;
+  gap: 8px;
+  z-index: 22;
+}
+.gen-tools .draw-btn {
+  min-width: 0;
+  padding: 6px 12px;
+  font-size: 12px;
+  border-radius: 14px;
+}
+.gen-tools .draw-btn.active {
+  background: #8fe3b0;
+  color: #11301f;
+  border-color: transparent;
+}
+
 /* ===== 麦克风状态反馈 ===== */
 .cmd-mic.recording {
   animation: micPulse 1.1s ease-in-out infinite;

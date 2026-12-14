@@ -2306,6 +2306,22 @@ function bindEvents() {
   }
 
   if (drawCanvas && dctx) {
+    // 手动生成入口与选区方式（框选 / 圈选）：不说语音也能用生成
+    const genShapeBtn = document.getElementById("genShapeBtn");
+    let genShape = "rect";   // rect = 点一下 / 拖框；free = 自由圈选
+    // 生成内容只来自语音：光在屏幕上圈画没法告诉模型要画什么，所以不做纯手动生成入口
+
+    genShapeBtn?.addEventListener("click", () => {
+      genShape = genShape === "rect" ? "free" : "rect";
+      genShapeBtn.textContent = genShape === "rect" ? "框选" : "圈选";
+      genShapeBtn.classList.toggle("active", genShape === "free");
+      if (pendingEdit) {
+        setEditHint(genShape === "rect"
+          ? `点一下或拖一个框，把「${pendingEdit.description}」加进去`
+          : `用手指圈出大致区域，把「${pendingEdit.description}」画在那里`);
+      }
+    });
+
     drawCanvas.addEventListener("pointerdown", (evt) => {
       if (editBusy) return;
       const p = canvasPoint(evt);
@@ -2331,7 +2347,7 @@ function bindEvents() {
       const p = canvasPoint(evt);
       strokePoints += 1;
       if (strokePoints > 3) moved = true;
-      if (pendingEdit && drawStart) {
+      if (pendingEdit && drawStart && genShape === "rect") {
         // 生成类：拖动就是在拖一个框，实时预览，大小和比例由用户决定
         const x = Math.min(drawStart.x, p.x);
         const y = Math.min(drawStart.y, p.y);
@@ -2356,29 +2372,38 @@ function bindEvents() {
     const runPendingEdit = async (evt) => {
       const job = pendingEdit;
       const p = canvasPoint(evt);
-      let x, y, w, h;
-      if (moved && strokePoints > 3 && drawStart) {
-        x = Math.min(drawStart.x, p.x);
-        y = Math.min(drawStart.y, p.y);
-        w = Math.abs(p.x - drawStart.x);
-        h = Math.abs(p.y - drawStart.y);
+      let maskB64;
+      if (genShape === "free" && moved && strokePoints > 3) {
+        // 自由圈选：闭合路径后填充，圈出的大致区域就是生成范围（形状不必规则）
+        dctx.closePath();
+        dctx.fillStyle = "rgba(255,70,70,0.72)";
+        dctx.fill();
+        maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
       } else {
-        // 点一下：画类给 4:3 横版，其余给方形；宽取画面 42%，不再是以前那个很小的圆
-        const isPicture = /画|照片|相框|海报|风景/.test(job.description || "");
-        w = drawCanvas.width * 0.42;
-        h = isPicture ? w * 0.75 : w;
-        x = p.x - w / 2;
-        y = p.y - h / 2;
-      }
-      x = Math.max(0, Math.min(x, drawCanvas.width - 24));
-      y = Math.max(0, Math.min(y, drawCanvas.height - 24));
-      w = Math.max(24, Math.min(w, drawCanvas.width - x));
-      h = Math.max(24, Math.min(h, drawCanvas.height - y));
+        let x, y, w, h;
+        if (moved && strokePoints > 3 && drawStart) {
+          x = Math.min(drawStart.x, p.x);
+          y = Math.min(drawStart.y, p.y);
+          w = Math.abs(p.x - drawStart.x);
+          h = Math.abs(p.y - drawStart.y);
+        } else {
+          // 点一下：画类给 4:3 横版，其余给方形；宽取画面 42%，不再是以前那个很小的圆
+          const isPicture = /画|照片|相框|海报|风景/.test(job.description || "");
+          w = drawCanvas.width * 0.42;
+          h = isPicture ? w * 0.75 : w;
+          x = p.x - w / 2;
+          y = p.y - h / 2;
+        }
+        x = Math.max(0, Math.min(x, drawCanvas.width - 24));
+        y = Math.max(0, Math.min(y, drawCanvas.height - 24));
+        w = Math.max(24, Math.min(w, drawCanvas.width - x));
+        h = Math.max(24, Math.min(h, drawCanvas.height - y));
 
-      dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
-      dctx.fillStyle = "rgba(255,70,70,0.72)";
-      dctx.fillRect(x, y, w, h);
-      const maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
+        dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        dctx.fillStyle = "rgba(255,70,70,0.72)";
+        dctx.fillRect(x, y, w, h);
+        maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
+      }
 
       const goOn = await window.askYesNo(
         "在这块区域生成？",

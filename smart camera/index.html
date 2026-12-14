@@ -212,6 +212,10 @@
 
           <div class="edit-layer" id="editLayer" hidden>
             <div class="edit-hint" id="editHint">点一下要去掉的东西</div>
+            <!-- 生成类的选区方式：框选 / 圈选。生成内容始终来自语音，不做纯手动入口 -->
+            <div class="gen-tools" id="genTools">
+              <button id="genShapeBtn" type="button" class="draw-btn ghost">框选</button>
+            </div>
             <canvas id="drawCanvas" class="draw-canvas"></canvas>
             <div class="draw-actions" id="drawActions" hidden>
               <button id="drawClearBtn" type="button" class="draw-btn ghost">清空</button>
