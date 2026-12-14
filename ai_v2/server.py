@@ -130,6 +130,7 @@ class EditRequest(BaseModel):
     mask: str = Field(..., description="base64 掩码，白色为要重绘的区域")
     op: str = Field("remove", description="remove/replace/add/recolor/blur/outpaint")
     description: str | None = Field(None, description="replace/add/recolor 时必填")
+    raw: str | None = Field(None, description="用户原话，生成式操作用它保留数量、摆放、大小等修饰")
     dilate: int = Field(16, description="掩码外扩像素")
     force: bool = Field(False, description="用户明确坚持要 P，不再自动转虚化")
 
@@ -202,7 +203,7 @@ def do_edit(req: EditRequest):
         )
 
     try:
-        out = inpaint.run(img, mask, actual_op, _english_description(req.description), dilate=req.dilate)
+        out = inpaint.run(img, mask, actual_op, _generative_prompt(req.description, req.raw), dilate=req.dilate)
     except Exception as exc:
         LOGGER.exception("编辑失败")
         return EditResponse(ok=False, image="", elapsed_ms=int((time.time() - t0) * 1000))
@@ -226,6 +227,7 @@ class EditAutoRequest(BaseModel):
     target: str = Field("person", description="person / object")
     scope: str = Field("background", description="background 只删主体以外的；all 全删")
     description: str | None = None
+    raw: str | None = None  # 用户原话，生成式操作用于保留数量、摆放、大小等修饰
     conf: float = Field(0.35, description="检测置信度门槛")
     limit: int = Field(0, description="最多处理几个目标，0 表示不限")
     strength: float = Field(1.0, description="背景虚化强度")
@@ -293,6 +295,27 @@ def _english_description(raw: str | None) -> str:
     except Exception as exc:
         LOGGER.warning("描述翻译失败，直接用原文：%s", exc)
     return t
+
+
+def _generative_prompt(description: str | None, raw: str | None) -> str:
+    """生成式编辑的提示词：优先按用户的整句话翻译，保留数量、摆放、大小等修饰。
+
+    只给名词会丢信息——「把书包换成一沓竖着放的书」若只翻成 books，
+    模型只能随便画，用户要的排列方式就没了。
+    """
+    raw_text = (raw or "").strip()
+    if raw_text and lexicon.has_cjk(raw_text):
+        try:
+            en = runtime.generate(
+                [{"role": "user", "content": prompt.GENERATIVE_TRANSLATE + raw_text}],
+                max_new_tokens=48,
+            ).strip().strip('"').strip().rstrip(".")
+            if en and not lexicon.has_cjk(en):
+                LOGGER.info("生成提示词（整句翻译）：%s → %s", raw_text, en)
+                return en
+        except Exception as exc:
+            LOGGER.warning("整句翻译失败，退回名词翻译：%s", exc)
+    return _english_description(description)
 
 
 def _normalize_target(raw: str) -> str:
@@ -406,8 +429,8 @@ def do_edit_auto(req: EditAutoRequest):
             # 生成式操作：保留用户要的动作，绝不能降级成「去掉」
             actual = req.op
         try:
-            desc_en = _english_description(req.description)
-            if actual == "recolor" and target:
+            desc_en = _generative_prompt(req.description, req.raw)
+            if actual == "recolor" and target and not req.raw:
                 # 改颜色必须把东西的名字一起给模型（「red umbrella」而不是「red colored object」），
                 # 否则它不知道要保留什么，会画成一个不相干的东西
                 desc_en = f"{desc_en} {target}"

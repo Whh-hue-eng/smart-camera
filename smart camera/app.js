@@ -1858,8 +1858,8 @@ function bindEvents() {
       // 生成类（加东西、没说清要把什么换掉时）：记下要加什么，等用户点位置
       const targetVague = !cmd.target || cmd.target === "auto" || cmd.target === "object" || cmd.target === "thing";
       if (cmd.op === "add" || ((cmd.op === "replace" || cmd.op === "recolor") && targetVague)) {
-        pendingEdit = { op: cmd.op, description: cmd.description || cmd.target || "object" };
-        const tip = `点一下要把「${cmd.description || cmd.target || "它"}」加在哪`;
+        pendingEdit = { op: cmd.op, description: cmd.description || cmd.target || "object", raw: lastCommandText };
+        const tip = `点一下或拖一个框，把「${cmd.description || cmd.target || "它"}」加进去（框的大小就是生成的大小）`;
         setEditHint(tip);
         showToast(tip);
         addLog?.(`待添加：${pendingEdit.description}`, "ok");
@@ -1878,6 +1878,7 @@ function bindEvents() {
           target: cmd.target,
           op,
           description: cmd.description || "",
+          raw: lastCommandText,
           conf: 0.25,
         });
         // 顺序：先给用户看红色选中区域 → 无条件问是否继续 → 面积超阈值再问虚化
@@ -1970,6 +1971,7 @@ function bindEvents() {
    * 本地命中的一律 0 延迟，只有复杂句子才付 500ms 的模型推理。
    */
   async function runCommand(text) {
+    lastCommandText = String(text || "");
     const local = parseCommand(text);
 
     if (local && local.type !== "unknown") {
@@ -2051,7 +2053,8 @@ function bindEvents() {
   let editIntroShown = false; // 首次进入才弹完整说明，之后只显示横幅
   let currentEditResult = null; // 本次编辑的最新结果，退出时问用户是否保留
   let prevSourceMode = null;    // 进入编辑前的画面来源，退出时恢复
-  let pendingEdit = null;       // {op, description}：语音说要「加东西」时暂存，等用户点位置
+  let pendingEdit = null;       // {op, description, raw}：语音说要「加东西」时暂存，等用户点位置
+  let lastCommandText = "";     // 用户原话：生成式编辑要靠它保留数量、摆放、大小等修饰
 
   // 所有会改动画面的操作（点选、画圈、语音 P 图）共用这一句提示
   const EDIT_BANNER = "画面已暂停 · 点一下或画个圈 · 再点 ✎ 退出";
@@ -2233,6 +2236,7 @@ function bindEvents() {
   let moved = false;
   let strokePoints = 0;
   let downAt = 0;
+  let drawStart = null;         // 生成类拖框的起点
 
   function sizeDrawCanvas() {
     if (!drawCanvas || !state.staticImage) return;
@@ -2306,6 +2310,7 @@ function bindEvents() {
       if (editBusy) return;
       const p = canvasPoint(evt);
       drawing = true;
+      drawStart = p;
       moved = false;
       strokePoints = 0;
       downAt = Date.now();
@@ -2324,17 +2329,110 @@ function bindEvents() {
     drawCanvas.addEventListener("pointermove", (evt) => {
       if (!drawing) return;
       const p = canvasPoint(evt);
-      dctx.lineTo(p.x, p.y);
-      dctx.stroke();
       strokePoints += 1;
       if (strokePoints > 3) moved = true;
+      if (pendingEdit && drawStart) {
+        // 生成类：拖动就是在拖一个框，实时预览，大小和比例由用户决定
+        const x = Math.min(drawStart.x, p.x);
+        const y = Math.min(drawStart.y, p.y);
+        const w = Math.abs(p.x - drawStart.x);
+        const h = Math.abs(p.y - drawStart.y);
+        dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        dctx.fillStyle = "rgba(255,70,70,0.32)";
+        dctx.fillRect(x, y, w, h);
+        dctx.strokeStyle = "rgba(255,70,70,0.9)";
+        dctx.strokeRect(x, y, w, h);
+        evt.preventDefault();
+        return;
+      }
+      dctx.lineTo(p.x, p.y);
+      dctx.stroke();
       evt.preventDefault();
     });
+
+    /** 生成类选区：点一下给默认大小的框，拖动给自定义框，确认后才生成。
+     *  框就是生成的范围——用户由此控制大小、比例和位置，不再是一个固定小圆。
+     */
+    const runPendingEdit = async (evt) => {
+      const job = pendingEdit;
+      const p = canvasPoint(evt);
+      let x, y, w, h;
+      if (moved && strokePoints > 3 && drawStart) {
+        x = Math.min(drawStart.x, p.x);
+        y = Math.min(drawStart.y, p.y);
+        w = Math.abs(p.x - drawStart.x);
+        h = Math.abs(p.y - drawStart.y);
+      } else {
+        // 点一下：画类给 4:3 横版，其余给方形；宽取画面 42%，不再是以前那个很小的圆
+        const isPicture = /画|照片|相框|海报|风景/.test(job.description || "");
+        w = drawCanvas.width * 0.42;
+        h = isPicture ? w * 0.75 : w;
+        x = p.x - w / 2;
+        y = p.y - h / 2;
+      }
+      x = Math.max(0, Math.min(x, drawCanvas.width - 24));
+      y = Math.max(0, Math.min(y, drawCanvas.height - 24));
+      w = Math.max(24, Math.min(w, drawCanvas.width - x));
+      h = Math.max(24, Math.min(h, drawCanvas.height - y));
+
+      dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      dctx.fillStyle = "rgba(255,70,70,0.72)";
+      dctx.fillRect(x, y, w, h);
+      const maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
+
+      const goOn = await window.askYesNo(
+        "在这块区域生成？",
+        `内容：${job.description}。\n要改大小或位置，点「重选」后重新点一下或拖一个框。`,
+        "开始生成",
+        "重选"
+      );
+      if (!goOn) {
+        dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+        setEditHint(`点一下或拖一个框，把「${job.description}」加进去`);
+        return;  // 保留 pendingEdit，让用户重画
+      }
+
+      pendingEdit = null;
+      dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
+      editBusy = true;
+      editLayer.classList.add("busy");
+      setEditHint(`正在生成「${job.description}」，约 40 秒（首次使用更久），请稍候…`);
+      try {
+        const imageB64 = currentFrameB64();
+        const res = await postJSON("/edit", {
+          image: imageB64,
+          mask: maskB64,
+          op: job.op,
+          description: job.description,
+          raw: job.raw || lastCommandText,
+          dilate: 0,
+        });
+        if (res.ok && res.image) {
+          applyEditedImage(res.image);
+          currentEditResult = res.image;
+          setEditHint(EDIT_BANNER);
+          addLog?.(`生成完成 ${res.elapsed_ms}ms`, "ok");
+        } else {
+          setEditHint("生成失败：" + (res.message || "未知"));
+        }
+      } catch (err) {
+        setEditHint("生成失败：" + (err && err.message ? err.message : "网络问题"));
+      } finally {
+        editBusy = false;
+        editLayer.classList.remove("busy");
+      }
+    };
 
     const endStroke = async (evt) => {
       if (!drawing) return;
       drawing = false;
       evt.preventDefault();
+
+      // 生成类（加东西 / 换成 / 改颜色）：点或拖框，由 runPendingEdit 处理
+      if (pendingEdit) {
+        await runPendingEdit(evt);
+        return;
+      }
 
       // 拖动了 → 闭合路径后填充，圈住的整片区域都算掩码
       if (moved && strokePoints > 3) {
@@ -2345,53 +2443,7 @@ function bindEvents() {
         return;
       }
 
-      // 没拖动 → 当作点击
-      // 若语音说过「加个什么东西」，这里用点周围一个圆当掩码，走 add；
-      // 否则交给 SAM2 分割那个物体，走 remove
-      if (pendingEdit) {
-        // 原来这里直接用了一个没定义的 rect，一点就抛 ReferenceError，请求根本发不出去
-        const p = canvasPoint(evt);
-        const px = p.x;
-        const py = p.y;
-        const r = Math.max(48, drawCanvas.width * 0.06);
-        dctx.beginPath();
-        dctx.arc(px, py, r, 0, Math.PI * 2);
-        dctx.fillStyle = "rgba(255,70,70,0.72)";
-        dctx.fill();
-        const maskB64 = drawCanvas.toDataURL("image/png").split(",")[1];
-        const job = pendingEdit;
-        pendingEdit = null;
-        dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
-
-        editBusy = true;
-        editLayer.classList.add("busy");
-        setEditHint(`正在生成「${job.description}」，约 40 秒（首次使用更久），请稍候…`);
-        try {
-          const imageB64 = currentFrameB64();
-          const res = await postJSON("/edit", {
-            image: imageB64,
-            mask: maskB64,
-            op: job.op,
-            description: job.description,
-            dilate: 0,
-          });
-          if (res.ok && res.image) {
-            applyEditedImage(res.image);
-            currentEditResult = res.image;
-            setEditHint(EDIT_BANNER);
-            addLog?.(`生成完成 ${res.elapsed_ms}ms`, "ok");
-          } else {
-            setEditHint("生成失败：" + (res.message || "未知"));
-          }
-        } catch (err) {
-          setEditHint("生成失败：" + (err && err.message ? err.message : "网络问题"));
-        } finally {
-          editBusy = false;
-          editLayer.classList.remove("busy");
-        }
-        return;
-      }
-
+      // 没拖动且不是生成类 → 当作点击，交给 SAM2 分割那个物体
       dctx.clearRect(0, 0, drawCanvas.width, drawCanvas.height);
       dctx.beginPath();
       if (drawActions) drawActions.setAttribute("hidden", "");

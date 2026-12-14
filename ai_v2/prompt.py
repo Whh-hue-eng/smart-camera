@@ -207,6 +207,20 @@ SYSTEM_PROMPT = """你是一个摄影修图指令解析器。用户用中文口�
 """
 
 
+# 生成式编辑用的整句翻译：名词本身之外，数量、摆放、大小、方位、材质都要留住。
+# 之前只把「书」交给画图模型，用户说的「一沓」「竖着放」在翻译时就丢了。
+GENERATIVE_TRANSLATE = """把用户的中文修图要求翻译成一句简短的英文图像描述，给图像生成模型用。
+必须保留这些信息：数量（一沓、三个）、摆放方式（竖着、横着、堆叠）、大小、方位、颜色、材质。
+只输出英文名词短语，不要完整句子，不要解释，不要句号。
+
+例：把书包换成一沓竖着放的书 → a neat stack of upright hardcover books
+例：在墙上画一幅大的风景画 → a large framed landscape painting on the wall
+例：把雨伞变成红色 → a red closed umbrella, same shape and position
+例：桌上加一杯咖啡 → a cup of coffee on the table
+
+用户说："""
+
+
 def build_messages(user_text: str):
     """构造对话消息。本地模型用 chat template 处理。"""
     return [
