@@ -3677,8 +3677,11 @@ window.addEventListener("load", () => {
     prevSource = null;
   }
 
-  /** 把同一块区域从两张图里裁出来，画到等高的 canvas 上 */
-  async function drawPane(parent, dataUrl, crop, labelText) {
+  /** 把同一块区域从两张图里裁出来，画到等高的 canvas 上。
+   *  smooth=false 用于原图：关闭平滑，直接硬放大，让像素块露出来；
+   *  超分图则用原生像素 + 高质量平滑，这样两边才是公平的清晰度对比。
+   */
+  async function drawPane(parent, dataUrl, crop, labelText, smooth = true) {
     const img = await loadImage(dataUrl);
     const pane = document.createElement("div");
     pane.className = "result-pane";
@@ -3690,7 +3693,7 @@ window.addEventListener("load", () => {
     cv.height = outH;
 
     const ctx = cv.getContext("2d");
-    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingEnabled = smooth;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, 0, cv.width, cv.height);
 
@@ -3718,26 +3721,30 @@ window.addEventListener("load", () => {
       const before = await loadImage("data:image/jpeg;base64," + beforeB64);
       const after = await loadImage("data:image/jpeg;base64," + afterB64);
 
-      // 取画面中心区域（避开边缘，那里信息少）
-      const rx = 0.3, ry = 0.25, rw = 0.4, rh = 0.5;
+      // 取一小块区域（约 240×300 源像素），而不是以前的大半张图：
+      // 裁得太大，超分多出来的细节会被缩回同一个显示尺寸，肉眼就看不出来了
+      const cw = Math.min(240, before.width * 0.45);
+      const ch = Math.min(300, before.height * 0.45);
+      const cx = before.width * 0.5;
+      const cy = before.height * 0.42;   // 略偏上，人脸一般在这个高度
       const cropBefore = {
-        x: before.width * rx, y: before.height * ry,
-        w: before.width * rw, h: before.height * rh,
+        x: Math.max(0, cx - cw / 2), y: Math.max(0, cy - ch / 2),
+        w: cw, h: ch,
       };
       const cropAfter = {
-        x: after.width * rx, y: after.height * ry,
-        w: after.width * rw, h: after.height * rh,
+        x: cropBefore.x * scale, y: cropBefore.y * scale,
+        w: cropBefore.w * scale, h: cropBefore.h * scale,
       };
 
       bd.innerHTML = "";
-      await drawPane(bd, "data:image/jpeg;base64," + beforeB64, cropBefore, "原图局部");
-      await drawPane(bd, "data:image/jpeg;base64," + afterB64, cropAfter, `放大 ${scale}× 局部`);
+      await drawPane(bd, "data:image/jpeg;base64," + beforeB64, cropBefore, "原图直接放大", false);
+      await drawPane(bd, "data:image/jpeg;base64," + afterB64, cropAfter, `修复 ${scale}× 同一块`, true);
 
       resultImageB64 = afterB64;
 
       note().textContent =
         (message || "") +
-        `\n左右是同一块地方，右边能看出差别就说明有效果。`;
+        `\n左右是同一块地方：左边是原图硬放大（会有马赛克），右边是修复后的原生像素。`;
 
       const saveBtn = document.getElementById("resultSaveBtn");
       saveBtn.textContent = "保存高清图";
