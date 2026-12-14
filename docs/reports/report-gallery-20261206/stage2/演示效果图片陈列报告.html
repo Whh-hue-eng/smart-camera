@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="docx-page-size" content="A4">
+<title>语音驱动实时修图系统 · 演示效果图片陈列</title>
+<style>
+:root{
+  --ink:#1a1a1a; --ink-2:#444; --ink-3:#6b6b6b;
+  --line:#d8d8d8; --line-soft:#ececec;
+  --accent:#1f4e79; --accent-soft:#eef3f8;
+  --ok:#1b6b3a; --bad:#9a3b2c;
+  --paper:#ffffff;
+}
+@page{
+  size:A4; margin:18mm 18mm 18mm 18mm;
+  @top-center{ content:"语音驱动实时修图系统 · 演示效果图片陈列"; font-size:9pt; color:#8a8a8a; font-family:"SimSun",serif; }
+  @bottom-center{ content:counter(page); font-size:9pt; color:#8a8a8a; font-family:"SimSun",serif; }
+}
+body{
+  margin:0; padding:0; background:var(--paper); color:var(--ink);
+  font-family:"SimSun","Songti SC",serif;
+  font-size:10.5pt; line-height:1.7; text-align:justify;
+}
+h1{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:20pt; line-height:1.35; color:var(--ink);
+  margin:0 0 6pt; padding-bottom:8pt;
+  border-bottom:2.2pt solid var(--accent);
+  letter-spacing:.5pt;
+}
+h2{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:15pt; color:var(--accent);
+  margin:24pt 0 8pt;
+  line-height:1.4;
+}
+h3{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:11.5pt; color:var(--ink);
+  margin:16pt 0 6pt;
+}
+p{ margin:0 0 8pt; text-indent:2em; }
+p.meta,p.cap,p.note,p.lead{ text-indent:0; }
+strong{ font-weight:700; color:var(--ink); }
+hr{ border:none; border-top:1pt solid var(--line-soft); margin:14pt 0; }
+
+table{
+  width:100%; border-collapse:collapse; margin:10pt 0 12pt;
+  font-size:9.5pt; line-height:1.55;
+  font-family:"SimSun","Songti SC",serif;
+}
+thead th{
+  background:var(--accent-soft); color:var(--ink);
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-weight:700; text-align:left;
+  padding:6pt 8pt; border:0.75pt solid var(--line);
+}
+tbody td{
+  padding:5.5pt 8pt; border:0.75pt solid var(--line-soft);
+  vertical-align:top;
+}
+tbody tr:nth-child(even){ background:#fafbfc; }
+table.pairs{ border:0; margin:6pt 0 4pt; }
+table.pairs td{ border:0; padding:4pt 6pt; text-align:center; vertical-align:bottom; background:var(--paper) !important; }
+table.pairs p{ margin:0; text-indent:0; text-align:center; }
+
+ul,ol{ margin:6pt 0 10pt; padding-left:20pt; }
+li{ margin:0 0 4pt; }
+
+/* 图片 */
+img{
+  max-width:100%; height:auto; display:block;
+  margin:8pt auto 3pt;
+  border:0.75pt solid var(--line-soft);
+}
+p.shot{ text-indent:0; text-align:center; margin:0; }
+p.shot img{ margin:0 auto; }
+.cap{
+  text-align:center; font-size:9pt; color:var(--ink-3);
+  margin:0 0 10pt; line-height:1.5;
+}
+.cap b{ font-weight:700; color:var(--ink-2); }
+.lead{
+  background:var(--accent-soft); border-left:3pt solid var(--accent);
+  padding:7pt 12pt; margin:6pt 0 12pt; color:var(--ink-2); font-size:10pt;
+}
+.tag-ok{ color:var(--ok); font-weight:700; }
+.tag-bad{ color:var(--bad); font-weight:700; }
+</style>
+</head>
+<body>
+<h1>语音驱动实时修图系统 · 演示效果图片陈列</h1>
+<p class="meta"><strong>文档用途</strong>：系统实际运行效果的图片汇总，供演示与讲解使用
+<strong>测试周期</strong>：2026 年 11 月 30 日 — 12 月 3 日
+<strong>运行环境</strong>：AutoDL 云主机，NVIDIA RTX 4090（24 GB 显存）
+<strong>图片数量</strong>：32 张，按功能分为 6 组，编为 21 图</p>
+
+<p class="lead">&nbsp;&nbsp;阅读说明：三连对比图的固定顺序为「原图 → 红色选中区域（掩码）→ 处理结果」；带竖向分隔线的图为左右局部对比，左侧为处理前，右侧为处理后。所有图片均由系统后端实际处理生成，未经后期修饰。</p>
+
+<h2>一、效果总览</h2>
+<table>
+<thead>
+<tr><th style="width:15%">功能</th><th style="width:30%">语音指令示例</th><th style="width:28%">负责模型</th><th style="width:27%">实测结论</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>移除物体</strong></td><td>「把瓶子去掉」「把衣架去掉」</td><td>YOLO / GroundingDINO + SAM2 + LaMa</td><td>简单背景下小面积物体移除干净；大面积或复杂背景会留痕</td></tr>
+<tr><td><strong>背景虚化</strong></td><td>「背景模糊一下」</td><td>SAM2 + 高斯模糊</td><td>稳定可用，主体边缘保持锐利</td></tr>
+<tr><td><strong>人脸修复</strong></td><td>「修一下脸」</td><td>GFPGAN v1.4</td><td>清晰正脸效果明显，但伴随美化；画面本身模糊时无效</td></tr>
+<tr><td><strong>超分辨率</strong></td><td>「超分」「4 倍超分」</td><td>Real-ESRGAN x4plus</td><td>远距离拍摄的画面提升显著；夜景与本来清晰的图提升有限</td></tr>
+<tr><td><strong>物体生成</strong></td><td>「加一朵玫瑰」</td><td>SDXL Inpainting 1.0</td><td>未达标，仅输出无结构色块</td></tr>
+<tr><td><strong>人像调色（前期版本）</strong></td><td>—</td><td>V1.0 调色模块</td><td>按光线条件自动校正曝光与色调，属上一代方案</td></tr>
+</tbody>
+</table>
+
+<h2>二、移除物体</h2>
+<p>移除物体是系统的核心能力。链路为：检测模型找到目标 → SAM2 提取像素级轮廓 → LaMa 填补被移除区域。前四组为成功案例，后两组为当前能力边界。</p>
+
+<h3>2.1 白墙前移除饮料瓶（目标完整、距离近）</h3>
+<p class="shot"><img alt="白墙前移除饮料瓶三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/A1_白墙删瓶_整瓶.jpg"></p>
+<p class="cap"><b>图 1</b>　白墙删瓶（整瓶）　<span class="tag-ok">效果良好</span><br>中部红色区域精确贴合瓶身轮廓；右侧瓶子与握瓶的手一并消失，白墙填补无痕，人物姿态与衣着未受影响。</p>
+
+<h3>2.2 白墙前移除饮料瓶（目标小、距离远）</h3>
+<p class="shot"><img alt="远距离白墙删瓶三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/A2_白墙删瓶_远距离.jpg"></p>
+<p class="cap"><b>图 2</b>　白墙删瓶（远距离）　<span class="tag-ok">效果良好</span><br>瓶子在画面中占比更小，分割仍然准确；瓶身移除干净，白墙纹理衔接自然。</p>
+
+<h3>2.3 近景移除饮料瓶（目标大、贴画面边缘）</h3>
+<p class="shot"><img alt="近景贴边删瓶三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/A3_近景删瓶_贴边.jpg"></p>
+<p class="cap"><b>图 3</b>　近景删瓶（贴边）　<span class="tag-ok">效果良好</span><br>瓶子紧贴画面左缘且占比较大，属于较难的情况；填补后墙面亮度均匀，人物面部完整保留。</p>
+
+<h3>2.4 白墙前移除白色衣架（低对比度目标）</h3>
+<p class="shot"><img alt="白墙删衣架三连对比，掩码含膨胀" src="D:/camera/docs/reports/report-gallery-20261206/images/A4a_白墙删衣架_掩码含膨胀.jpg"></p>
+<p class="cap"><b>图 4</b>　白墙删衣架（第一次测试）　<span class="tag-ok">效果良好</span><br>白色衣架贴合白墙，对比度极低。衣架不在常规检测类别中，由 GroundingDINO 按文本描述定位成功。</p>
+<p class="shot"><img alt="白墙删衣架三连对比，掩码贴合" src="D:/camera/docs/reports/report-gallery-20261206/images/A4b_白墙删衣架_掩码贴合.jpg"></p>
+<p class="cap"><b>图 5</b>　白墙删衣架（第二次测试，掩码更贴合）　<span class="tag-ok">效果良好</span><br>掩码沿衣架轮廓延伸至挂钩，周围散点明显减少；两次测试结果均干净，说明该场景可稳定复现。</p>
+
+<h3>2.5 复杂背景下移除饮料瓶（能力边界）</h3>
+<p class="shot"><img alt="宿舍场景删瓶三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/A5_宿舍删瓶_复杂背景留痕.jpg"></p>
+<p class="cap"><b>图 6</b>　宿舍场景删瓶　<span class="tag-bad">有留痕</span><br>背景为床架与柜体，结构线条复杂。瓶子被移除，但填补区域呈灰色模糊块，与周围的床架线条无法衔接。结论：LaMa 适合重复纹理（墙面、桌面），不适合有明确结构的背景。</p>
+
+<h3>2.6 大面积移除人物（能力边界）</h3>
+<p class="shot"><img alt="大面积删人三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/A6_大面积删人_残影.jpg"></p>
+<p class="cap"><b>图 7</b>　大面积删人　<span class="tag-bad">有残影</span><br>左侧人物占画面面积较大。移除后该区域被填成模糊的灰白色块，天花板与座椅线条中断，肉眼可辨。结论：大面积目标不适合直接移除，系统对此类请求会建议改用背景虚化。</p>
+
+<h2>三、背景虚化</h2>
+<p>背景虚化由 SAM2 分割出人物，再对人物以外区域做高斯模糊。该功能成功率最高，是人像场景的推荐演示项。</p>
+
+<h3>3.1 街拍人像</h3>
+<p class="shot"><img alt="街拍人像背景虚化三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/B1c_街拍虚化_三连对比.jpg"></p>
+<p class="cap"><b>图 8</b>　街拍人像背景虚化（三连对比）　<span class="tag-ok">效果良好</span><br>中部红色区域为被保护的人物主体；右侧背景中的行人、招牌、树叶全部柔化，呈现真实景深效果。</p>
+<table class="pairs">
+<tr>
+<td><p><img alt="街拍虚化原图检出" width="310" src="D:/camera/docs/reports/report-gallery-20261206/images/B1a_街拍虚化_原图检出.jpg"></p></td>
+<td><p><img alt="街拍虚化结果" width="310" src="D:/camera/docs/reports/report-gallery-20261206/images/B1b_街拍虚化_结果.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 9</b>　街拍人像背景虚化（原图与结果并排）　左：处理前，红色为检测到的人像区域；右：处理后，人物边缘保持锐利，发丝未被模糊。</p>
+
+<h3>3.2 室内人像</h3>
+<p class="shot"><img alt="室内人像背景虚化三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/B2_室内人像虚化_三连对比.jpg"></p>
+<p class="cap"><b>图 10</b>　室内人像背景虚化　<span class="tag-ok">效果良好</span><br>背景为柜门与墙面，纹理规整；虚化后人物轮廓清晰，发丝边缘过渡自然。</p>
+
+<h2>四、人脸修复与平滑</h2>
+
+<h3>4.1 人脸修复（GFPGAN）</h3>
+<p class="shot"><img alt="人脸修复三连对比" src="D:/camera/docs/reports/report-gallery-20261206/images/C1c_人脸修复_三连对比.jpg"></p>
+<table class="pairs">
+<tr>
+<td><p><img alt="人脸修复原图" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/C1a_人脸修复_原图.jpg"></p></td>
+<td><p><img alt="人脸修复结果" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/C1b_人脸修复_结果.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 11</b>　人脸修复（上：三连对比；下：原图与结果并排）　<span class="tag-ok">修复明显</span><br>处理后皮肤平滑、五官锐利、画质明显提升；同时脸型收窄、眼睛放大，结果比本人更「上镜」。这是 GFPGAN 的固有特性，修复与美化同时发生。</p>
+
+<table class="pairs">
+<tr>
+<td><p><img alt="清晰正脸修复结果" width="300" src="D:/camera/docs/reports/report-gallery-20261206/images/C2_人脸修复_清晰正脸.jpg"></p></td>
+<td><p><img alt="模糊画面修复结果" width="300" src="D:/camera/docs/reports/report-gallery-20261206/images/C3_人脸修复_模糊画面无效.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 12</b>　人脸修复的两种输入　左：清晰正脸，修复后细节保留完整；右：画面整体模糊时，修复后仍然模糊。<br>结论：人脸修复只能增强人脸区域的细节，无法弥补拍摄时的整体失焦。</p>
+
+<h3>4.2 平滑（磨皮）</h3>
+<p class="shot"><img alt="平滑前后对比" width="640" src="D:/camera/docs/reports/report-gallery-20261206/images/C4_平滑前后对比.jpg"></p>
+<p class="cap"><b>图 13</b>　平滑前后对比（左：处理前；右：处理后）　<span class="tag-bad">强度过大</span><br>平滑功能对人脸区域做磨皮处理。当前强度下皮肤瑕疵被去除，但眼睛、鼻子、嘴部轮廓也被一并抹平。演示时建议降低强度，或改用人脸修复。</p>
+
+<h2>五、超分辨率</h2>
+<p>超分辨率由 Real-ESRGAN 将画面放大 4 倍并补充细节，耗时约 5 秒。实际效果与素材关系很大：远距离拍摄的画面提升显著，夜景与本来就清晰的画面提升有限。</p>
+
+<h3>5.1 近景人像 4 倍超分</h3>
+<table class="pairs">
+<tr>
+<td><p><img alt="近景超分整图" width="300" src="D:/camera/docs/reports/report-gallery-20261206/images/D1_近景超分_整图.jpg"></p></td>
+<td><p><img alt="近景超分局部对比" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/D2_近景超分_局部对比.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 14</b>　近景人像 4 倍超分（左：超分后整图；右：局部左右对比）　<span class="tag-ok">细节增强</span><br>放大观察可见差异：右侧的头发丝、眉毛纹理与瓶身标签文字更清晰。由于原图本身较清晰，整体观感变化不大。</p>
+
+<h3>5.2 远距离人群 4 倍超分（推荐演示素材）</h3>
+<p class="shot"><img alt="人群横幅超分整图" width="640" src="D:/camera/docs/reports/report-gallery-20261206/images/D3_人群横幅超分_整图.jpg"></p>
+<p class="cap"><b>图 15</b>　人群画面 4 倍超分（横幅，整图）　拍摄距离远，原图中人脸大多只有几十个像素。</p>
+<table class="pairs">
+<tr>
+<td><p><img alt="人群超分局部对比" width="400" src="D:/camera/docs/reports/report-gallery-20261206/images/D4_人群超分_局部对比.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 16</b>　人群画面局部对比（左：处理前；右：4 倍超分后）　<span class="tag-ok">提升显著</span><br>这是超分效果最明显的一组：右侧人脸五官可辨，眼镜框、衣领与衣物褶皱等细节恢复。适合作为超分功能的主演示图。</p>
+<p class="shot"><img alt="人群竖幅超分整图" width="420" src="D:/camera/docs/reports/report-gallery-20261206/images/D5_人群竖幅超分_整图.jpg"></p>
+<p class="cap"><b>图 17</b>　人群画面 4 倍超分（竖幅，整图）　与图 15 为同一场景的另一张素材，近处人物面部清晰，远处人群由色块恢复为可辨认的人形。</p>
+
+<h3>5.3 超分流程附带的人脸修复</h3>
+<p class="shot"><img alt="超分管线附带人脸修复整图" width="640" src="D:/camera/docs/reports/report-gallery-20261206/images/D6_超分管线附带人脸修复_整图.jpg"></p>
+<p class="cap"><b>图 18</b>　超分并附带人脸修复（整图）　<span class="tag-ok">细节增强</span><br>超分后的整图再经人脸修复，人物面部细节得到增强，背景墙面保持平整。</p>
+
+<h3>5.4 夜景超分（能力边界）</h3>
+<table class="pairs">
+<tr>
+<td><p><img alt="夜景超分局部对比" width="420" src="D:/camera/docs/reports/report-gallery-20261206/images/D7_夜景超分_局部对比.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 19</b>　夜景画面局部对比（左：处理前；右：4 倍超分后）　<span class="tag-bad">提升有限</span><br>夜景照片噪点高、光线不足，画面本身缺少可恢复的细节信息，超分后仅边缘略微收紧，观感无明显改善。结论：超分不适合作为夜景素材的演示项。</p>
+
+<h2>六、物体生成（未达标）</h2>
+<p>物体生成指在画面指定位置「添加」一个原本不存在的物体。测试中在白墙前的空白处分别以不同大小的掩码尝试生成，共进行 4 次，提示词以「a red rose」为主。</p>
+<table class="pairs">
+<tr>
+<td><p><img alt="生成测试，小掩码" width="310" src="D:/camera/docs/reports/report-gallery-20261206/images/E1_生成_小掩码.jpg"></p></td>
+<td><p><img alt="生成测试，小掩码重复" width="310" src="D:/camera/docs/reports/report-gallery-20261206/images/E2_生成_小掩码_重复实验.jpg"></p></td>
+</tr>
+<tr>
+<td><p><img alt="生成测试，中掩码" width="310" src="D:/camera/docs/reports/report-gallery-20261206/images/E3_生成_中掩码.jpg"></p></td>
+<td><p><img alt="生成测试，更大掩码" width="310" src="D:/camera/docs/reports/report-gallery-20261206/images/E4_生成_更大掩码.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 20</b>　物体生成 4 次实验结果（左上：小掩码；右上：小掩码重复；左下：中掩码；右下：更大掩码）　<span class="tag-bad">未达标</span><br>四次输出均为没有结构的圆形色块，无法生成花瓣、枝叶等可辨认的物体。推理参数（30 步、引导系数 7.0）与提示词均确认正确传入，问题出在模型能力：SDXL Inpainting 1.0 不具备真正的上下文感知填充能力。</p>
+
+<h2>附录：前期版本人像调色样张</h2>
+<p>以下四张来自项目前期版本（AestheticCamera V1.0）的调色模块，对应四种输入光线条件，记录了技术路线转向之前的探索。</p>
+<table class="pairs">
+<tr>
+<td><p><img alt="V1调色，光线正常" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/F1_V1调色_光线正常.jpg"></p></td>
+<td><p><img alt="V1调色，轻微偏暗" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/F2_V1调色_轻微偏暗.jpg"></p></td>
+</tr>
+<tr>
+<td><p><img alt="V1调色，明显偏暗" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/F3_V1调色_明显偏暗.jpg"></p></td>
+<td><p><img alt="V1调色，背景杂乱" width="330" src="D:/camera/docs/reports/report-gallery-20261206/images/F4_V1调色_背景杂乱.jpg"></p></td>
+</tr>
+</table>
+<p class="cap"><b>图 21</b>　前期版本调色样张（左上：光线正常；右上：轻微偏暗；左下：明显偏暗；右下：背景杂乱）<br>该版本尝试让模型自行判断「什么样的画面好看」，实测输出不可复现，后被当前的指令理解方案取代。</p>
+
+<hr>
+<p class="note">说明：本文件中的图片均为系统测试阶段的后端输出，原图保存在项目目录 docs/reports/report-gallery-20261206/images 下，可按文件名前缀（A 移除 / B 虚化 / C 人脸 / D 超分 / E 生成 / F 前期版本）检索。</p>
+</body>
+</html>

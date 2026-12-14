@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>语音驱动实时修图系统 · 技术报告</title>
+<style>
+:root{
+  --ink:#1a1a1a; --ink-2:#444; --ink-3:#6b6b6b;
+  --line:#d8d8d8; --line-soft:#ececec;
+  --accent:#1f4e79; --accent-soft:#eef3f8;
+  --paper:#ffffff;
+}
+@page{
+  size:A4; margin:22mm 20mm 20mm 20mm;
+  @top-center{ content:"语音驱动实时修图系统 · 技术报告"; font-size:9pt; color:#8a8a8a; font-family:"SimSun",serif; }
+  @bottom-center{ content:counter(page); font-size:9pt; color:#8a8a8a; font-family:"SimSun",serif; }
+}
+body{
+  margin:0; padding:0; background:var(--paper); color:var(--ink);
+  font-family:"SimSun","Songti SC",serif;
+  font-size:10.5pt; line-height:1.75; text-align:justify;
+}
+h1{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:19pt; line-height:1.35; color:var(--ink);
+  margin:0 0 6pt; padding-bottom:8pt;
+  border-bottom:2.2pt solid var(--accent);
+  letter-spacing:.5pt;
+}
+h1:not(:first-of-type){ margin-top:26pt; }
+h2{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:14pt; color:var(--accent);
+  margin:20pt 0 8pt; padding-left:8pt;
+  border-left:3.5pt solid var(--accent);
+  line-height:1.4;
+}
+h3{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:11.5pt; color:var(--ink);
+  margin:14pt 0 6pt;
+}
+h4{
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-size:10.5pt; color:var(--ink-2);
+  margin:12pt 0 5pt;
+}
+p{ margin:0 0 8pt; }
+strong{ font-weight:700; color:var(--ink); }
+em{ font-style:normal; color:var(--ink-2); }
+a{ color:var(--accent); text-decoration:none; }
+hr{ border:none; border-top:1pt solid var(--line-soft); margin:16pt 0; }
+
+/* 表格 */
+table{
+  width:100%; border-collapse:collapse; margin:10pt 0 12pt;
+  font-size:9.5pt; line-height:1.55;
+  font-family:"SimSun","Songti SC",serif;
+}
+thead th{
+  background:var(--accent-soft); color:var(--ink);
+  font-family:"SimHei","Heiti SC",sans-serif;
+  font-weight:700; text-align:left;
+  padding:6pt 8pt; border:0.75pt solid var(--line);
+}
+tbody td{
+  padding:5.5pt 8pt; border:0.75pt solid var(--line-soft);
+  vertical-align:top;
+}
+tbody tr:nth-child(even){ background:#fafbfc; }
+
+/* 代码块 */
+pre{
+  background:#f6f8fa; border:0.75pt solid var(--line-soft);
+  border-left:3pt solid var(--accent);
+  padding:9pt 11pt; margin:9pt 0 12pt;
+  font-family:"Consolas","Courier New",monospace;
+  font-size:8.8pt; line-height:1.6;
+  white-space:pre-wrap; word-break:break-all;
+  text-align:left;
+}
+code{
+  font-family:"Consolas","Courier New",monospace;
+  font-size:9pt; background:#f2f4f6;
+  padding:1pt 3pt; border-radius:2pt;
+}
+pre code{ background:none; padding:0; font-size:8.8pt; }
+
+/* 引用 */
+blockquote{
+  margin:9pt 0; padding:7pt 12pt;
+  background:var(--accent-soft);
+  border-left:3pt solid var(--accent);
+  color:var(--ink-2); font-size:10pt;
+}
+blockquote p{ margin:0; }
+
+/* 列表 */
+ul,ol{ margin:6pt 0 10pt; padding-left:20pt; }
+li{ margin:0 0 4pt; }
+
+/* 图片 */
+img{
+  max-width:100%; height:auto; display:block;
+  margin:10pt auto 4pt;
+  border:0.75pt solid var(--line-soft);
+}
+p > img + em, p > img + br + em{
+  display:block; text-align:center;
+  font-size:9pt; color:var(--ink-3);
+  font-style:normal; margin-top:4pt;
+}
+</style>
+</head>
+<body>
+<h1>语音驱动实时修图系统 · 技术报告</h1>
+<p><strong>项目类型</strong>：本科阶段技术验证项目
+<strong>报告日期</strong>：2026 年 12 月
+<strong>硬件环境</strong>：AutoDL 云主机，NVIDIA RTX 4090（24 GB 显存）</p>
+<hr>
+<h2>摘要</h2>
+<p>本项目研究并实现了一套语音驱动的实时修图系统。用户在手机浏览器中打开页面，通过自然语言指令即可完成参数调节、滤镜切换、物体移除、背景虚化、超分辨率与画质提升等操作，无需安装应用，也无需掌握任何修图软件的操作方法。</p>
+<p>系统的核心思路是<strong>将修图时机从"拍摄之后"提前到"拍摄过程之中"</strong>。传统流程中，用户拍摄完成后需要导出入修图软件，经过多次参数调整才能得到满意结果；本系统将这一环节压缩为用户举起手机时说出一句话。</p>
+<p>技术实现上，系统在一张 24 GB 消费级显卡上协同运行 9 个开源模型，端到端延迟控制在 2 秒左右，常驻显存占用 12.9 GB。模型编排采用三层结构：语音理解层负责将自然语言转为结构化指令，视觉定位层负责在画面中找到用户所指对象，图像修复层负责完成实际的像素处理。</p>
+<p>项目完整经历了一次技术路线的推翻与重建。初版试图让视觉大模型判断"什么样的画面好看"，经过五组实验后被证明不可行；第二版转向"理解用户要什么"，将问题从无解的美学建模转移到可解的指令理解，系统由此成立。</p>
+<p>本报告如实记录了技术选型的依据、失败实验的数据、当前能力的边界，以及三项明确无法解决的问题。</p>
+<hr>
+<h2>一、研究背景与目标</h2>
+<h3>1.1 问题的提出</h3>
+<p>现代智能手机的拍摄能力已经相当成熟，但修图环节仍然存在明显的流程断裂：</p>
+<pre><code>看到合适的光线 → 取出手机 → 按下快门 → 返回后查看 → 发现曝光不足
+                                                    ↓
+                                          打开修图应用 → 拖动滑块 → 导出
+                                                    ↑
+                                            这一环节通常需要 5~10 分钟
+</code></pre>
+<p>断裂发生在"返回之后"这一节点。摄影的灵感具有时效性，当用户打开修图软件时，拍摄现场的光线、构图意图往往已经难以准确回忆。</p>
+<p>本项目的目标是将这一环节前移：<strong>在用户仍然举着手机取景的时候，通过一句话完成画面调整。</strong></p>
+<h3>1.2 另一层考虑：操作门槛</h3>
+<p>项目推进过程中逐渐意识到，修图软件的操作门槛被长期低估。</p>
+<table>
+<thead>
+<tr>
+<th>用户类型</th>
+<th>想要调亮画面时的操作路径</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>熟练用户</td>
+<td>打开相册 → 编辑 → 找到亮度 → 拖动滑块 → 完成</td>
+</tr>
+<tr>
+<td>非熟练用户</td>
+<td>不清楚功能入口位置；或调整后无法判断是否合适，最终放弃</td>
+</tr>
+</tbody>
+</table>
+<p>这一障碍并非"学习一段时间即可掌握"。修图应用的交互模型本身建立在若干前置知识之上：什么是曝光、哪个控件控制亮度、调整到什么程度算合适。</p>
+<p>而自然语言是人类无需学习即可使用的方式：</p>
+<blockquote>
+<p>「亮一点」「太黄了」「把后面那个人去掉」</p>
+</blockquote>
+<p>不需要寻找菜单，不需要理解参数含义。<strong>这是"语音优先"交互方式的根本价值——将使用门槛降至接近零。</strong></p>
+<p>技术难点也正在于此：系统需要理解"太暗了"背后应当调整多少，需要理解"把后面那个人去掉"具体指向画面中的哪个对象。这两件事恰好是当前大语言模型与视觉模型能够承担的任务。</p>
+<h3>1.3 项目定位</h3>
+<p>明确项目定位，是评价这个作品的前提。</p>
+<p><strong>本项目不是成熟产品，而是本科阶段的技术验证。</strong></p>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>实际情况</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>具备的能力</strong></td>
+<td>在白墙、桌面等简单背景下，通过语音指令移除常见物体；支持参数调节、滤镜切换、背景虚化、超分辨率与人脸修复</td>
+</tr>
+<tr>
+<td><strong>不具备的能力</strong></td>
+<td>复杂背景处理、透明物体识别、大面积区域修改、多用户并发、数据持久化</td>
+</tr>
+<tr>
+<td><strong>成熟度</strong></td>
+<td>功能链路已完整打通；交互设计经过多轮迭代；未实现用户系统与并发控制</td>
+</tr>
+<tr>
+<td><strong>核心价值</strong></td>
+<td>验证了"语音调控画面"这一交互方式在消费级硬件上可行，且硬件成本可控</td>
+</tr>
+</tbody>
+</table>
+<p>若以商业产品标准衡量，系统存在明显不足；若以技术验证标准衡量，系统成立：9 个开源模型在一张消费级显卡上协同工作，端到端延迟约 2 秒，用户说出一句「把瓶子 P 掉」，画面中的瓶子确实被移除。</p>
+<h3>1.4 目标达成情况</h3>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>目标</th>
+<th>达成情况</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>可操作性</strong></td>
+<td>所有调控均可通过语音触发</td>
+<td>已达成：参数、滤镜、修图、出片四类操作均支持语音</td>
+</tr>
+<tr>
+<td><strong>响应速度</strong></td>
+<td>参数调节无延迟；语音指令 2 秒内生效</td>
+<td>已达成：参数调节 0 ms；语音理解 0.5 s；图像处理 1~2 s</td>
+</tr>
+<tr>
+<td><strong>使用门槛</strong></td>
+<td>无需安装应用，无需学习软件</td>
+<td>已达成：浏览器打开即可使用</td>
+</tr>
+<tr>
+<td><strong>可解释性</strong></td>
+<td>每步调整的依据可说明</td>
+<td>已达成：采用规则计算，可给出具体倍率</td>
+</tr>
+<tr>
+<td><strong>硬件门槛</strong></td>
+<td>单张 24 GB 消费级显卡可运行</td>
+<td>已达成：实测常驻占用 12.9 GB</td>
+</tr>
+<tr>
+<td><strong>场景覆盖广度</strong></td>
+<td>适应各类拍摄场景</td>
+<td><strong>未达成：仅覆盖简单背景场景</strong></td>
+</tr>
+</tbody>
+</table>
+<p>最后一项是系统的主要短板，将在第七章详细说明。</p>
+<hr>
+<h2>二、技术路线的两次迭代</h2>
+<p>本章是报告的核心部分。初版方案经过完整实现与系统测试后被判定不可行，这一失败过程直接构成了第二版方案的设计依据。</p>
+<h3>2.1 第一版：让系统判断"什么画面好看"</h3>
+<h4>2.1.1 初始设想</h4>
+<p>采用视觉大模型（Qwen3-VL-2B）分析画面内容，判断"这张照片质量如何"，并直接输出应当调整到的参数值。</p>
+<p>设想逻辑看似顺畅：模型既然能够理解画面内容，给出一个数值应当不是难事。</p>
+<h4>2.1.2 五组验证实验</h4>
+<table>
+<thead>
+<tr>
+<th>实验编号</th>
+<th>实验设计</th>
+<th>实验结果</th>
+<th>结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>E1</strong></td>
+<td>同一张图像连续询问两次</td>
+<td>分别给出 1.23 与 1.31</td>
+<td>输出参数不可复现，用户会观察到画面自行跳变</td>
+</tr>
+<tr>
+<td><strong>E2</strong></td>
+<td>在提示词中给出 1.0 的示例</td>
+<td>全部输出 1.0</td>
+<td>模型在照抄示例，而非基于画面计算</td>
+</tr>
+<tr>
+<td><strong>E3</strong></td>
+<td>在提示词中给出 1.2 的示例</td>
+<td>全部输出 1.2</td>
+<td>更换数字后仍照抄，与画面内容无关</td>
+</tr>
+<tr>
+<td><strong>E4</strong></td>
+<td>强制模型填写枚举字段</td>
+<td>两人背影被判定为"侧身且面部可见"</td>
+<td>描述性任务同样存在硬凑现象</td>
+</tr>
+<tr>
+<td><strong>E5</strong></td>
+<td>输入分辨率由 384 提升至 768</td>
+<td>输出结果完全一致</td>
+<td><strong>模型并未观察画面细节</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>E5 实验是决定性的。</strong> 若模型确实在分析画面，细节清晰度提升后判断结果应当发生变化。实际输出完全一致，说明其给出的建议来源于训练阶段的先验印象，与当前这张具体照片无关。这一结论同时解释了前三组实验中出现的现象——模型从一开始就没有在进行计算。</p>
+<h4>2.1.3 退让一：模型只做判断，数值交给规则</h4>
+<p>调整后的分工如下：</p>
+<pre><code>模型：判断场景类型，输出一句事实描述        ← 定性任务，模型擅长
+规则：目标值 ÷ 实测值，计算调整倍率         ← 定量任务，规则擅长
+</code></pre>
+<p>调整效果立即可见：</p>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>调整前</th>
+<th>调整后</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参数稳定性</td>
+<td>同图两次可能不同</td>
+<td>同图必然相同</td>
+</tr>
+<tr>
+<td>无效帧耗时</td>
+<td>1.4 秒（执行完毕才判定无人脸）</td>
+<td><strong>35 毫秒</strong>（前置门控拦截）</td>
+</tr>
+<tr>
+<td>可解释性</td>
+<td>「模型认为需要提亮」</td>
+<td>「亮度 79.2 低于目标值 120.9，相差 1.5 倍」</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这次调整确立了贯穿整个项目的设计基准：</strong></p>
+<blockquote>
+<p><strong>让模型做判断，让规则做计算。</strong></p>
+</blockquote>
+<h4>2.1.4 退让二：取消模型的判断环节</h4>
+<p>系统能够运行后，出现了一个关键疑问：<strong>Qwen 究竟贡献了多少？</strong></p>
+<p>设计消融实验：同一批 19 张照片执行两遍处理。</p>
+<ul>
+<li>A 组：由 Qwen 判断场景，按对应场景的目标值计算</li>
+<li>B 组：不判断场景，全部按固定目标值 120 计算</li>
+</ul>
+<p>实验结果：</p>
+<pre><code>通过门控 19 张，两组输出不同的：0 张
+</code></pre>
+<p><strong>将 Qwen 完全移除后，输出参数没有任何变化。</strong></p>
+<p>原因分析：</p>
+<table>
+<thead>
+<tr>
+<th>机制</th>
+<th>参数</th>
+<th>后果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>容差带</td>
+<td>亮度 90.6 ~ 151.2（跨度 60.6）</td>
+<td>19 张中有 16 张落在带内，均返回 1.0</td>
+</tr>
+<tr>
+<td>夹紧范围</td>
+<td>[0.85, 1.35]</td>
+<td>超出范围的 3 张全部撞到边界</td>
+</tr>
+</tbody>
+</table>
+<p>而不同场景的目标值之间仅相差 8（128 与 120），相对于 60 的容差带宽度，占比仅 13%。</p>
+<p><strong>信号强度比噪声低一个数量级，在数学上必然被淹没。</strong></p>
+<h4>2.1.5 第一版结论</h4>
+<p><strong>"让系统理解什么是好看"属于美学建模命题，超出本科项目的解决能力范围。</strong> 三个无法绕开的障碍：</p>
+<ol>
+<li><strong>模型并非美学模型</strong>——无法判断黑白（0/8 正确），无法判断光线方向（6/6 全部错误）</li>
+<li><strong>有效信号被容差吞没</strong>——场景目标值相差 8~12，而容差带宽为 60.6</li>
+<li><strong>调整空间被硬件压缩</strong>——手机 ISP 已在成像阶段完成自动曝光，下游二次校正的余地有限</li>
+</ol>
+<h3>2.2 第二版：让系统理解"用户要什么"</h3>
+<h4>2.2.1 核心转向</h4>
+<pre><code>原方案：系统需要知道「什么画面好看」      ← 美学建模，无法完成
+新方案：系统需要知道「用户想要什么」      ← 指令理解，标准工程问题
+</code></pre>
+<p><strong>"好看"由用户定义，系统只负责"听懂并执行"。</strong></p>
+<p>这一转向表面上是妥协，实质是将问题从"无解"移动到"有解"：</p>
+<ul>
+<li>「什么画面好看」不存在标准答案，审美因人而异</li>
+<li>「把瓶子去掉」存在唯一答案，任何人提出都指向同一个对象</li>
+</ul>
+<h4>2.2.2 新方案的能力范围</h4>
+<p>需要明确的是，系统的能力范围不限于物体移除。</p>
+<p>四类操作均可通过一句话触发：</p>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>用户表述示例</th>
+<th>技术路径</th>
+<th>延迟</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 参数调节</strong></td>
+<td>「太暗了」「暖一点」「对比强一些」</td>
+<td>Qwen 输出 JSON → 前端调整参数</td>
+<td>0 ms（本地规则命中）</td>
+</tr>
+<tr>
+<td><strong>② 滤镜切换</strong></td>
+<td>「来点日系」「黑白」「电影感」</td>
+<td>Qwen 输出预设名 → 前端套用 11 档之一</td>
+<td>0.5 s</td>
+</tr>
+<tr>
+<td><strong>③ 图像修改</strong></td>
+<td>「把瓶子去掉」「背景模糊」</td>
+<td>检测 + 分割 + 填补</td>
+<td>1~2 s</td>
+</tr>
+<tr>
+<td><strong>④ 画质提升</strong></td>
+<td>「超分」「修一下脸」</td>
+<td>超分辨率 + 人脸修复</td>
+<td>5 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>物体移除属于第 ③ 类中的一项功能，是系统的亮点之一，但不是全部。</strong></p>
+<p>系统的核心主张是：</p>
+<blockquote>
+<p><strong>整个画面调控过程无需手动操作，一句话即可完成。</strong></p>
+</blockquote>
+<p>参数、滤镜、修图、出片四条路径均以语音为入口。</p>
+<h4>2.2.3 三层技术架构</h4>
+<pre><code>第一层：听清（语音 → 文字）
+        优先使用浏览器自带识别；国产安卓设备使用 Whisper 兜底
+
+第二层：听懂（文字 → 结构化指令）
+        Qwen 判断：属于参数调节、滤镜切换，还是画面修改
+
+第三层：执行（按指令类型分流）
+        · 参数 / 滤镜  → 前端直接处理像素，0 延迟
+        · 图像修改     → 检测 + 分割 + 填补
+        · 画质提升     → 超分辨率 + 人脸修复
+</code></pre>
+<p><strong>每一层均使用现有开源模型，无需自行训练。</strong></p>
+<p>第三层的分流设计是延迟控制的关键：<strong>只有"图像修改"一类需要调用重量级模型（YOLO / SAM2 / LaMa），参数调节完全不经过网络。</strong></p>
+<hr>
+<h2>三、系统组成</h2>
+<p>系统共加载 9 个模型，按职责分为四层。</p>
+<h3>3.1 第一层：语音理解</h3>
+<h4>3.1.1 Qwen2.5-3B-Instruct</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>阿里巴巴通义千问团队</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>通用大语言模型，对话与问答</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>将自然语言转换为结构化 JSON 指令</td>
+</tr>
+</tbody>
+</table>
+<p>处理示例：</p>
+<pre><code>输入：太暗了，帮我提一提
+    ↓ Qwen
+输出：{&quot;type&quot;:&quot;param&quot;,&quot;target&quot;:&quot;brightness&quot;,&quot;direction&quot;:&quot;up&quot;,&quot;intensity&quot;:&quot;normal&quot;}
+    ↓
+前端将目标亮度由 1.0 提升至 1.18
+</code></pre>
+<p>选型理由：</p>
+<ul>
+<li><strong>中文训练充分</strong>：同档竞品 MiniCPM-2.4B 体积更小，但 JSON 格式输出偶有错误</li>
+<li><strong>3B 规模适配显存预算</strong>：7B 模型需要 15 GB 显存，与 SDXL 无法共存；3B 仅占 6.2 GB</li>
+<li><strong>指令微调质量较高</strong>：短句转 JSON 任务实测准确率超过 95%</li>
+</ul>
+<p>未采用视觉模型的原因：第一版的 E5 实验已证明视觉模型不观察画面细节。既然不观察，就没有必要承担视觉编码器的显存开销。</p>
+<h4>3.1.2 Whisper（faster-whisper medium）</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>OpenAI</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>语音识别，支持 99 种语言</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>国产安卓设备的语音识别兜底方案</td>
+</tr>
+</tbody>
+</table>
+<p>采用原因：</p>
+<p>浏览器自带的 Web Speech API 依赖 Google 服务。<strong>国产安卓设备（小米、华为、OPPO、vivo 等）大多不预装 Google 服务框架，该接口无法使用。</strong></p>
+<p>因此语音识别采用双轨设计：</p>
+<pre><code>用户点击麦克风
+  ├ 浏览器支持 → 使用浏览器自带识别（无延迟，音频不上传）
+  └ 浏览器不支持 → 录音上传 → Whisper 转文字（约 1.5 秒）
+</code></pre>
+<p>选用 faster-whisper 而非原版的原因：推理速度提升约 4 倍，int8 量化后显存占用仅 1.5 GB。</p>
+<h3>3.2 第二层：视觉定位</h3>
+<p>本层采用三级筛选结构，由快到慢、由窄到宽。</p>
+<h4>3.2.1 第一级：YOLOv8n（30 毫秒）</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>Ultralytics</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>通用实时目标检测</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>在 30 毫秒内判断画面中存在哪些常见物体</td>
+</tr>
+</tbody>
+</table>
+<p>支持 COCO 数据集的 <strong>80 个类别</strong>，包括人、瓶子、杯子、椅子、桌子、键盘、鼠标、书籍、手机、背包、雨伞等。</p>
+<p>置于第一级的原因：耗时仅 30 毫秒。<strong>约 80% 的情况下到此即可结束，无需调用更慢的模型。</strong></p>
+<h4>3.2.2 第二级：GroundingDINO（1.5 秒）</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>IDEA 研究院（深圳），联合香港大学、清华大学</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>开放词表目标检测——给定文本描述，定位对应物体</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>YOLO 无法识别时的兜底方案</td>
+</tr>
+</tbody>
+</table>
+<p>必要性说明：用户说「把衣架去掉」时，衣架不在 YOLO 的 80 个类别之内，仅依靠 YOLO 无法处理。</p>
+<p>实测结果：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>处理结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>白墙 + 饮料瓶</td>
+<td>YOLO 直接识别，占画面 2%，移除后无痕迹</td>
+</tr>
+<tr>
+<td>白墙 + <strong>白色衣架</strong></td>
+<td>YOLO 未识别 → GroundingDINO 定位成功 → 移除后无痕迹</td>
+</tr>
+</tbody>
+</table>
+<p>这是系统能够处理"任意物体"的技术基础。</p>
+<h4>3.2.3 第三级：SAM2（0.2 秒）</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>Meta</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>视频中的物体分割与追踪</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>给定点或框，提取精确的物体边缘</td>
+</tr>
+</tbody>
+</table>
+<p>必要性说明：</p>
+<p>YOLO 与 GroundingDINO <strong>仅输出矩形边界框</strong>。框内除目标物体外，还包含桌面、阴影、背景等内容。</p>
+<p><strong>若直接按矩形框处理，会连同周围背景一并移除。</strong></p>
+<pre><code>检测框输出：            SAM2 分割结果：
+┌──────────┐           ┌──────────┐
+│  ▓▓▓▓    │           │   ███    │
+│  ▓瓶▓    │     →     │   █瓶█    │   ← 仅保留瓶身
+│  ▓▓▓▓    │           │   ███    │
+│  桌面    │           │          │
+└──────────┘           └──────────┘
+</code></pre>
+<p>在点选操作中同样使用该模型：用户点击画面中的某个物体，SAM2 推断出"用户所指的完整对象"，无需手动绘制边界框。</p>
+<h3>3.3 第三层：图像修复</h3>
+<p>本层按掩码面积分流，因为小面积与大面积属于两类不同性质的问题。</p>
+<h4>3.3.1 小面积（小于 8%）：LaMa（0.5 秒）</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>三星 AI Center</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>图像修复，用于去除水印、划痕、路人</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>小面积区域填补</td>
+</tr>
+</tbody>
+</table>
+<p>适用于小面积的原因：</p>
+<ul>
+<li><strong>速度快</strong>：300~500 毫秒</li>
+<li><strong>精度高</strong>：基于周围纹理进行延展，白墙、桌面这类重复纹理填补后几乎无法察觉</li>
+</ul>
+<p>实测：白墙前的饮料瓶，占画面 2%，填补后完全无痕。</p>
+<h4>3.3.2 大面积（大于 8%）：SDXL Inpainting（5 秒）</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>Stability AI</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>文本生成图像、图像修复、局部重绘</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>大面积区域重绘</td>
+</tr>
+</tbody>
+</table>
+<p>大面积不适用 LaMa 的原因：</p>
+<p>LaMa 的工作原理是"复制周围纹理"。面积增大后，复制产生的内容开始出现重复、模糊、结构错乱等问题。</p>
+<p>SDXL 能够"理解"该区域应当呈现的内容，虽然速度慢约 10 倍，但生成结果的结构更为合理。</p>
+<p>系统的分流规则：</p>
+<pre><code>面积 &lt; 8%  → LaMa（快速、精确）
+面积 &gt; 8%  → 询问用户「选择虚化还是直接移除」
+             直接移除 → SDXL（较慢，但能生成合理结构）
+</code></pre>
+<h3>3.4 第四层：画质提升</h3>
+<h4>3.4.1 Real-ESRGAN</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>腾讯 ARC 实验室</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>图像超分辨率，4 倍放大并补充细节</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>拍摄后将照片放大至高清</td>
+</tr>
+</tbody>
+</table>
+<p>必要性：手机拍摄的画面经过网络压缩传输至服务器，细节存在损失。放大后用于展示或打印需要足够的像素量。</p>
+<p>实测：600×800 放大至 2400×3200，耗时约 5 秒。</p>
+<p><strong>需要说明的是</strong>：该模型对本来模糊的图像效果显著，对本来清晰的图像提升有限——因为清晰图像本身没有可补充的细节信息。</p>
+<h4>3.4.2 GFPGAN</h4>
+<table>
+<thead>
+<tr>
+<th>项目</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>开发方</strong></td>
+<td>腾讯 ARC 实验室</td>
+</tr>
+<tr>
+<td><strong>原始用途</strong></td>
+<td>人脸修复，将模糊老照片中的人脸还原清晰</td>
+</tr>
+<tr>
+<td><strong>本系统职责</strong></td>
+<td>放大后专门修复人脸区域</td>
+</tr>
+</tbody>
+</table>
+<p>单独处理人脸的原因：Real-ESRGAN 放大时会使面部呈现"塑料感"，GFPGAN 能够补回皮肤纹理与眼睛细节。</p>
+<p>处理顺序：</p>
+<pre><code>原图 → Real-ESRGAN（整体放大）→ GFPGAN（人脸修复）→ 输出
+</code></pre>
+<p><strong>该模型存在已知缺陷：美化程度过高。</strong></p>
+<p>实测中最明显的问题是修复后与本人相似度下降。模型会收窄脸型、拉尖下巴、放大眼睛、磨平皮肤，输出结果是"更好看的人"，而非"更清晰的本人"。</p>
+<p>原因在于 GFPGAN 的训练目标偏向"修复老照片"，而老照片中的人脸本身已经失真，模型学到的策略是"向标准人脸靠拢"。</p>
+<p>作为对比，CodeFormer 提供 <code>fidelity</code> 参数，可调节"保持相似度"与"提升美观度"之间的平衡。<strong>但 CodeFormer 在本项目环境中安装失败</strong>，因此只能采用 GFPGAN。</p>
+<p>当前处理方式：<strong>在界面中如实标注"会进行美化"</strong>，不将其描述为"还原"。</p>
+<p><strong>这是已知的产品缺陷，不作为技术亮点呈现。</strong></p>
+<hr>
+<h2>四、模型选型演进</h2>
+<p>本节说明历次模型更换的原因。每次更换均基于明确的失败依据。</p>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>初始选型</th>
+<th>当前选型</th>
+<th>更换原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>指令理解</strong></td>
+<td>Qwen3-VL-2B（视觉模型）</td>
+<td>Qwen2.5-3B（纯文本）</td>
+<td>实验证明其不观察画面，视觉编码器占用显存无收益</td>
+</tr>
+<tr>
+<td><strong>语音识别</strong></td>
+<td>Whisper-small</td>
+<td>Whisper-medium</td>
+<td>small 模型中文短句错误率偏高</td>
+</tr>
+<tr>
+<td><strong>图像填补</strong></td>
+<td>Flux.1-schnell</td>
+<td>SDXL Inpainting</td>
+<td>Flux fp8 需 12 GB 显存，24 GB 显卡无法容纳 9 个模型</td>
+</tr>
+<tr>
+<td><strong>人脸修复</strong></td>
+<td>CodeFormer</td>
+<td>GFPGAN</td>
+<td>CodeFormer 依赖链复杂，环境安装反复失败</td>
+</tr>
+<tr>
+<td><strong>物体检测</strong></td>
+<td>无此环节</td>
+<td>YOLOv8n + GroundingDINO</td>
+<td>由"仅支持点选"升级为"支持语音指定对象"</td>
+</tr>
+<tr>
+<td><strong>精确分割</strong></td>
+<td>SAM2-large</td>
+<td>SAM2-large</td>
+<td>未更换，精度仍属最优档位</td>
+</tr>
+<tr>
+<td><strong>超分辨率</strong></td>
+<td>Real-ESRGAN</td>
+<td>Real-ESRGAN</td>
+<td>未更换，0.3 秒完成，SwinIR 需 3 秒</td>
+</tr>
+<tr>
+<td><strong>小面积填补</strong></td>
+<td>无此环节</td>
+<td>LaMa</td>
+<td>发现小面积使用 SDXL 属资源浪费，增加分流层</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>五、功能实现</h2>
+<h3>5.1 功能全景</h3>
+<table>
+<thead>
+<tr>
+<th>类别</th>
+<th>功能</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>① 参数调节</strong></td>
+<td>亮度、色彩、对比、暖度、暗角，共 5 个通道</td>
+<td>完整实现</td>
+</tr>
+<tr>
+<td><strong>② 滤镜</strong></td>
+<td>11 档风格，每档联动 5 个参数</td>
+<td>完整实现</td>
+</tr>
+<tr>
+<td><strong>③ 图像修改</strong></td>
+<td>点选 / 圈选 / 语音移除物体、背景虚化、物体生成</td>
+<td>移除与虚化可用；<strong>物体生成效果不达标</strong></td>
+</tr>
+<tr>
+<td><strong>④ 画质提升</strong></td>
+<td>4 倍超分辨率、人脸修复</td>
+<td>超分可用；<strong>人脸修复存在过度美化</strong></td>
+</tr>
+<tr>
+<td><strong>⑤ 交互</strong></td>
+<td>语音双轨、三级确认、编辑状态提示</td>
+<td>完整实现</td>
+</tr>
+</tbody>
+</table>
+<h3>5.2 参数调节</h3>
+<table>
+<thead>
+<tr>
+<th>通道</th>
+<th>取值范围</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>亮度</td>
+<td>0.5 ~ 2.0</td>
+<td></td>
+</tr>
+<tr>
+<td>色彩（饱和度）</td>
+<td>0 ~ 2.0</td>
+<td>0 为黑白</td>
+</tr>
+<tr>
+<td>对比度</td>
+<td>0.5 ~ 1.8</td>
+<td></td>
+</tr>
+<tr>
+<td>暖度（色温）</td>
+<td>-1.0 ~ 1.0</td>
+<td>负值偏冷，正值偏暖</td>
+</tr>
+<tr>
+<td>暗角</td>
+<td>0 ~ 1.0</td>
+<td>四角压暗程度</td>
+</tr>
+</tbody>
+</table>
+<p>三种调节方式：</p>
+<ul>
+<li><strong>点击加减号</strong>：每次调整一档，立即生效</li>
+<li><strong>语音指令</strong>：「太暗了」「暖一点」「对比强一些」</li>
+<li><strong>切换滤镜</strong>：单次操作联动 5 个参数</li>
+</ul>
+<p><strong>全部在前端完成，无网络往返，延迟为 0。</strong></p>
+<h3>5.3 滤镜体系</h3>
+<table>
+<thead>
+<tr>
+<th>滤镜</th>
+<th>风格</th>
+<th>参数特征</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>自然</td>
+<td>基准</td>
+<td>全部为 1.0，偏移为 0</td>
+</tr>
+<tr>
+<td>清透</td>
+<td>明亮通透</td>
+<td>亮度 1.08、对比 1.12、饱和 0.92、色温 -0.08</td>
+</tr>
+<tr>
+<td>浓郁</td>
+<td>高饱和</td>
+<td>对比 1.20、饱和 1.45、暗角 0.18</td>
+</tr>
+<tr>
+<td>柔和</td>
+<td>低对比</td>
+<td>亮度 1.06、对比 0.86、饱和 0.78</td>
+</tr>
+<tr>
+<td>黑白</td>
+<td>去色</td>
+<td>饱和 0、对比 1.22、暗角 0.22</td>
+</tr>
+<tr>
+<td>日系</td>
+<td>高调低饱和</td>
+<td>亮度 1.15、饱和 0.65、色温 -0.10</td>
+</tr>
+<tr>
+<td>电影感</td>
+<td>冷调压暗</td>
+<td>亮度 0.90、对比 1.25、色温 -0.20、暗角 0.40</td>
+</tr>
+<tr>
+<td>复古</td>
+<td>暖黄</td>
+<td>对比 0.88、饱和 0.72、色温 +0.25、暗角 0.28</td>
+</tr>
+<tr>
+<td>冷峻</td>
+<td>冷蓝</td>
+<td>对比 1.15、饱和 0.85、色温 -0.30、暗角 0.12</td>
+</tr>
+<tr>
+<td>暖阳</td>
+<td>暖橙</td>
+<td>亮度 1.06、饱和 1.15、色温 +0.32、暗角 0.06</td>
+</tr>
+<tr>
+<td>胶片</td>
+<td>低对比高暗角</td>
+<td>对比 0.90、饱和 0.88、色温 +0.12、暗角 0.32</td>
+</tr>
+</tbody>
+</table>
+<p>设计原则：「自然」档偏移为 0，确保不改变默认行为。每档参数均在真实照片上验证，保证"肉眼可辨识"且不失真。</p>
+<p>开发过程中修正的两处问题：</p>
+<ul>
+<li><strong>清透</strong>档原设计会加剧皮肤红血丝，已移除饱和度调整部分</li>
+<li><strong>日系</strong>档原采用倍数叠加方式（AI 输出 1.15 再乘 1.28 得 1.47），导致过曝，已改为目标绝对值方式</li>
+</ul>
+<h3>5.4 图像修改的四条路径</h3>
+<h4>5.4.1 路径一：点选</h4>
+<pre><code>点击画面 → SAM2 分割出该物体 → 显示红色预览 → 用户确认 → LaMa 或 SDXL 处理
+</code></pre>
+<p>适用场景：面部瑕疵、桌面小物件、边界明确的单一物体。</p>
+<h4>5.4.2 路径二：圈选</h4>
+<pre><code>手指绘制闭合曲线 → 圈内区域作为掩码 → 显示红色区域 → 用户确认 → 处理
+</code></pre>
+<p>适用场景：形状不规则，或同一区域内包含多个物体（如衣架上挂有多件衣物）。</p>
+<p><strong>关键设计</strong>：圈选<strong>不进行物体识别</strong>。用户圈定什么就处理什么，因为用户比模型更清楚需要移除哪一部分。</p>
+<h4>5.4.3 路径三：语音指定</h4>
+<pre><code>用户说「把瓶子 P 掉」
+   ↓ Qwen 提取 target=bottle
+   ↓ YOLO 检测（30 ms）
+   ↓ 未命中 → GroundingDINO 检测（1.5 s）
+   ↓ SAM2 提取轮廓
+   ↓ 按 8% 规则选择填补引擎
+</code></pre>
+<p>适用场景：双手不便操作时，或目标物体明确时。</p>
+<h4>5.4.4 路径四：语音生成（效果不达标）</h4>
+<pre><code>用户说「在脸上加个痘」
+   ↓ Qwen 判定 op=add
+   ↓ 提示用户点击目标位置
+   ↓ 用户点击
+   ↓ 以点击位置为中心生成圆形掩码
+   ↓ SDXL 在掩码区域内生成内容
+</code></pre>
+<p>各环节状态：</p>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>意图识别（语音 → op=add）</td>
+<td>已验证</td>
+</tr>
+<tr>
+<td>位置引导</td>
+<td>可用</td>
+</tr>
+<tr>
+<td><strong>SDXL 在指定位置生成指定物体</strong></td>
+<td><strong>链路已打通，生成质量未达可用标准</strong></td>
+</tr>
+</tbody>
+</table>
+<p>实测结论：在白墙前尝试生成一朵玫瑰（掩码直径 100~300 像素，推理步数 30，引导系数 7.0，提示词正确传入），三次实验均输出模糊色块，无法生成具有结构的物体。</p>
+<p>原因分析：SDXL Inpainting 1.0（2023 年 7 月发布）的工作原理接近"文生图 + 局部贴回"，不具备真正的上下文感知能力。真正的上下文填充需要 Flux.1-Fill 等 2024 年发布的模型，但其需要 12 GB 显存，与现有 9 个模型无法在 24 GB 显卡上共存。</p>
+<p><strong>该功能属于主动放弃，而非未实现。</strong></p>
+<h3>5.5 背景虚化</h3>
+<pre><code>用户说「把背景模糊」
+   ↓ Qwen 判定 op=blur, target=background
+   ↓ SAM2 分割出人物
+   ↓ 人物以外区域应用高斯模糊
+</code></pre>
+<p>与物体移除的区别：移除是将背景填补完整，虚化是保留背景但降低清晰度。人像摄影中虚化更为常用，且<strong>成功率最高</strong>——因为不需要理解背景内容，只需使其模糊。</p>
+<h3>5.6 三级确认机制</h3>
+<p>防止误操作的关键设计。</p>
+<pre><code>第一级 · 进入编辑前（仅首次）
+  弹窗提示：
+  「即将暂停画面，进入编辑模式
+    · 建议先调整亮度、滤镜、姿态
+    · 编辑后的画面无法返回实时预览
+    · 每次修改会自动保存至相册」
+
+第二级 · 显示选中区域后
+  先展示红色高亮区域，停留 0.4 秒
+  弹窗询问：「红色区域为待处理部分（占画面 16%），是否继续？」
+
+第三级 · 面积超过 8% 时
+  弹窗询问：「直接移除效果通常不理想
+             确定 = 改用虚化（更自然）
+             取消 = 仍然直接移除」
+</code></pre>
+<p>设计依据：无确认机制时，用户点击后需等待约 5 秒，结果出来才发现选中区域错误，5 秒被浪费且难以判断问题所在。有确认机制时，红色区域先行展示，选择错误可立即取消，3 秒内重新操作。</p>
+<h3>5.7 语音双轨机制</h3>
+<table>
+<thead>
+<tr>
+<th>路径</th>
+<th>触发条件</th>
+<th>延迟</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>浏览器识别</td>
+<td>设备具备 Google 服务（Chrome、Safari）</td>
+<td>0 秒</td>
+<td>音频不上传</td>
+</tr>
+<tr>
+<td>Whisper</td>
+<td>设备无 Google 服务（国产安卓）</td>
+<td>1.5 秒</td>
+<td>音频上传至服务器</td>
+</tr>
+</tbody>
+</table>
+<p>前端自动判断，用户无需感知具体路径。</p>
+<p>反馈设计：点击麦克风后画面出现绿色声波浮层，显示"正在听…"；识别成功后变绿显示「✓ 听到：xxx」；失败时变红并给出原因。</p>
+<h3>5.8 实测结果</h3>
+<p>以下均为系统实际运行输出，图像左侧为原图，中部为红色选中区域，右侧为处理结果。</p>
+<h4>5.8.1 白墙 + 饮料瓶：语音移除</h4>
+<p><img alt="白墙场景下通过语音移除饮料瓶，左侧为原图，中部为分割掩码，右侧为处理结果" src="D:/camera/docs/images/01_白墙删瓶_成功.jpg"></p>
+<p>这是最具代表性的成功案例，三个细节值得说明：</p>
+<ul>
+<li><strong>中部红色区域精确贴合瓶身轮廓</strong>，说明 SAM2 分割准确，并非简单矩形框</li>
+<li><strong>右侧瓶子与握持它的手一同消失</strong>，说明掩码覆盖了手指边缘</li>
+<li><strong>白墙填补完全无痕</strong>，因为 LaMa 最擅长处理重复纹理</li>
+</ul>
+<p>处理链路：语音指令 → YOLO 识别 bottle（30 ms）→ SAM2 提取轮廓（0.2 s）→ 面积 2% → LaMa 填补（0.5 s）</p>
+<h4>5.8.2 白墙 + 白色衣架：语音移除</h4>
+<p><img alt="白墙场景下通过语音移除白色衣架，验证开放词表检测能力" src="D:/camera/docs/images/02_白墙删衣架_成功.jpg"></p>
+<p>该案例验证了 GroundingDINO 的价值：</p>
+<p>衣架不在 YOLO 的 80 个类别内，仅依靠 YOLO 无法处理。通过 GroundingDINO 按文本描述检索成功定位。</p>
+<p>更具难度的是<strong>白色衣架贴合白墙</strong>，对比度极低，人眼需靠近才能分辨，模型仍成功定位。</p>
+<p>处理链路：语音指令 → YOLO 未命中 → GroundingDINO 定位（1.5 s）→ SAM2 提取轮廓 → 面积 2% → LaMa 填补</p>
+<h4>5.8.3 背景虚化：街拍人像</h4>
+<p><img alt="街拍人像背景虚化，主体边缘保持锐利，背景呈现真实景深感" src="D:/camera/docs/images/04_背景虚化_街拍.jpg"></p>
+<p>虚化质量的体现：</p>
+<ul>
+<li>主体（穿着皮衣的人物）<strong>边缘保持锐利</strong>，发丝未被模糊</li>
+<li>背景中的行人、招牌、树叶全部柔化，<strong>呈现真实景深效果，而非简单马赛克</strong></li>
+</ul>
+<p>处理链路：语音指令 → SAM2 分割人物 → 人物以外区域高斯模糊</p>
+<h4>5.8.4 背景虚化：室内人像</h4>
+<p><img alt="室内人像背景虚化，验证人脸与头发边界的处理质量" src="D:/camera/docs/images/05_背景虚化_室内.jpg"></p>
+<p>该案例的难点在于人脸边界：</p>
+<ul>
+<li>面部、头发、肩部的过渡自然</li>
+<li>背景木门被均匀虚化，无明显拼接痕迹</li>
+</ul>
+<h4>5.8.5 人脸修复</h4>
+<p><img alt="人脸修复效果，中部为面部掩码，右侧为修复结果" src="D:/camera/docs/images/03_人脸修复.jpg"></p>
+<p>中部红色区域仅覆盖面部，说明分割准确，未将颈部与衣物一并处理。</p>
+<p>右侧确实补回了皮肤纹理、眼睛细节与嘴唇轮廓。</p>
+<p><strong>但该案例同时暴露了 GFPGAN 的问题</strong>：右侧人物明显"更美观"——脸型收窄、下巴变尖、皮肤磨平，修复后与本人相似度下降。这不是分割错误，而是模型本身的倾向（详见 3.4.2 节）。</p>
+<p>处理链路：点击面部 → SAM2 分割 → 面积约 12% → GFPGAN 修复</p>
+<h4>5.8.6 超分辨率</h4>
+<p><img alt="超分辨率对比，左侧为手机原图，右侧为 4 倍放大结果" src="D:/camera/docs/images/06_超分辨率.jpg"></p>
+<p>左侧为手机原图，右侧为 4 倍放大结果。放大观察可辨识差异：头发丝、眉毛纹理、瓶身标签文字在右侧均更清晰。</p>
+<p>处理链路：Real-ESRGAN 4 倍放大（约 5 秒）→ 可选 GFPGAN 人脸修复</p>
+<hr>
+<h2>六、系统设计中的关键取舍</h2>
+<p>需要说明的是，以下七项属于<strong>工程组织方式上的取舍</strong>，而非技术能力上的突破。系统未训练模型，未提出新算法，使用的全部是开源权重。</p>
+<p>设计的核心在于<strong>如何组合这些模型</strong>：何时使用哪个、何种情况走哪条路径、失败时如何降级。这些组合方式均有实测数据支撑。</p>
+<h3>6.1 三级检测筛选：按精度需求选择模型成本</h3>
+<p><strong>常规做法</strong>：单一模型处理全部场景。</p>
+<p><strong>本系统做法</strong>：</p>
+<pre><code>YOLO（30 ms，80 类）
+  ↓ 未识别
+GroundingDINO（1.5 s，任意文本描述）
+  ↓ 仅输出边界框
+SAM2（0.2 s，精确轮廓）
+</code></pre>
+<p>设计价值：</p>
+<ul>
+<li><strong>若全部使用 GroundingDINO</strong>：每个物体都需等待 1.5 秒，而 80% 的情况下 YOLO 的 30 毫秒已经足够</li>
+<li><strong>若仅使用 YOLO</strong>：衣架、口红等类别无法处理</li>
+</ul>
+<p>三级筛选实现了"常见物体快速响应、罕见物体同样可处理"。</p>
+<p>实测数据：</p>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>经过层级</th>
+<th>耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>白墙 + 瓶子</td>
+<td>1 级（YOLO）</td>
+<td>30 ms</td>
+</tr>
+<tr>
+<td>白墙 + 白色衣架</td>
+<td>2 级（YOLO → GroundingDINO）</td>
+<td>1.5 s</td>
+</tr>
+</tbody>
+</table>
+<h3>6.2 按面积分流填补引擎</h3>
+<p><strong>常规做法</strong>：单一 inpainting 模型处理所有区域。</p>
+<p><strong>本系统做法</strong>：</p>
+<pre><code>面积 &lt; 8%  → LaMa（0.5 s，专精纹理延展）
+面积 &gt; 8%  → SDXL（5 s，能生成结构）
+</code></pre>
+<p>设计价值：</p>
+<ul>
+<li><strong>全部使用 LaMa</strong>：面积增大后出现纹理复制，结果糊成一团</li>
+<li><strong>全部使用 SDXL</strong>：移除一个小瑕疵也需等待 5 秒，用户体验无法接受</li>
+</ul>
+<p><strong>关键认识</strong>：LaMa 与 SDXL 的区别不在于"好"与"差"，而在于<strong>"复制"与"理解"</strong>。复制对重复纹理（白墙、桌面）已经足够，理解对复杂结构（人脸、建筑）才有必要。</p>
+<h3>6.3 模型负责判断，规则负责计算</h3>
+<p>这是第一版失败后总结出的核心原则。</p>
+<p><strong>常规做法</strong>：由大模型端到端输出结果。</p>
+<p><strong>本系统做法</strong>：</p>
+<pre><code>模型：判断&quot;这是什么情况&quot;        ← 定性任务
+规则：计算&quot;应当调整多少&quot;        ← 定量任务
+</code></pre>
+<p>设计价值：</p>
+<p>E1 实验已证明模型输出的数值不可复现（同一张图给出 1.23 与 1.31）。规则计算则 100% 可复现，且能够给出解释（"亮度 79.2 低于目标值 120.9，相差 1.5 倍"）。</p>
+<h3>6.4 按背景复杂度选择处理策略</h3>
+<p>系统对不同背景采用不同策略：</p>
+<table>
+<thead>
+<tr>
+<th>背景类型</th>
+<th>处理方式</th>
+<th>依据</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>白墙、桌面等重复纹理</td>
+<td>LaMa 直接填补</td>
+<td>复制周围纹理即可，结果自然</td>
+</tr>
+<tr>
+<td>复杂背景（室内杂物、街景）</td>
+<td>面积超过 8% 时建议改用虚化</td>
+<td>直接填补易留下痕迹，虚化更稳妥</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这一策略的取舍</strong>：未采用"按背景复杂度自动判断"的方案。原因在于梯度阈值缺乏标注数据支撑，调参过程依赖主观判断，反而引入新的不确定性。<strong>将判断权交给用户，是更可靠的设计。</strong></p>
+<h3>6.5 交互层面的三级确认</h3>
+<p>详见 5.6 节。核心在于<strong>将不可逆操作前的判断成本降到最低</strong>——红色预览 + 弹窗确认，用户可在 3 秒内发现并纠正错误。</p>
+<h3>6.6 语音识别双轨</h3>
+<p>详见 5.7 节。核心在于<strong>不假设用户设备能力一致</strong>——国产安卓无 Google 服务是客观现实，双轨设计保证了系统的普适性。</p>
+<h3>6.7 前端计算与后端计算的分离</h3>
+<table>
+<thead>
+<tr>
+<th>操作类型</th>
+<th>计算位置</th>
+<th>延迟</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>参数调节、滤镜</td>
+<td>前端 JavaScript</td>
+<td>0 ms</td>
+</tr>
+<tr>
+<td>图像修改、画质提升</td>
+<td>后端 GPU</td>
+<td>1~5 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>这一分离是延迟控制的关键</strong>：最常用的参数调节完全不经过网络，用户感知为即时响应；只有真正需要模型推理的操作才产生网络往返。</p>
+<hr>
+<h2>七、当前局限</h2>
+<p>本章如实记录系统当前无法解决的问题。</p>
+<h3>7.1 复杂背景下的移除效果不佳</h3>
+<table>
+<thead>
+<tr>
+<th>场景</th>
+<th>结果</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>白墙 + 小物体</td>
+<td>几乎无痕</td>
+<td>LaMa 擅长重复纹理延展</td>
+</tr>
+<tr>
+<td>室内杂物背景 + 中等物体</td>
+<td>留下灰块</td>
+<td>纹理无规律，复制产生错误结构</td>
+</tr>
+<tr>
+<td>大面积移除（超过 30%）</td>
+<td>结构崩坏</td>
+<td>LaMa 无法生成合理结构；SDXL 质量不稳定</td>
+</tr>
+</tbody>
+</table>
+<p><img alt="复杂背景下移除物体留下痕迹的失败案例" src="D:/camera/docs/images/08_局限_复杂背景留痕.jpg"></p>
+<h3>7.2 大面积移除人像效果不理想</h3>
+<p><img alt="大面积移除人像的失败案例，填补区域结构崩坏" src="D:/camera/docs/images/07_局限_大面积删人.jpg"></p>
+<p>人物占画面比例超过 30% 时，无论 LaMa 还是 SDXL 均无法生成合理的背景结构。</p>
+<p>系统对此的处理是：<strong>面积超过 8% 时主动提示用户改用虚化</strong>。这是回避而非解决。</p>
+<h3>7.3 物体生成功能不可用</h3>
+<p>详见 5.4.4 节。SDXL Inpainting 1.0 在小面积掩码内无法生成具有结构的物体。</p>
+<p><strong>该功能已暂停开发，等待更换模型或调整方案。</strong></p>
+<h3>7.4 人脸修复过度美化</h3>
+<p>详见 3.4.2 节。GFPGAN 会使修复结果与本人相似度下降。系统在界面中如实标注，但未能解决。</p>
+<h3>7.5 未实现的能力</h3>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>状态</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>多用户并发</td>
+<td>未实现</td>
+<td>单进程服务，多用户会排队</td>
+</tr>
+<tr>
+<td>数据持久化</td>
+<td>未实现</td>
+<td>无数据库，结果不保存</td>
+</tr>
+<tr>
+<td>用户系统</td>
+<td>未实现</td>
+<td>无登录、无账户</td>
+</tr>
+<tr>
+<td>移动端原生应用</td>
+<td>未实现</td>
+<td>仅提供网页版本</td>
+</tr>
+</tbody>
+</table>
+<h3>7.6 已知的交互缺陷</h3>
+<table>
+<thead>
+<tr>
+<th>问题</th>
+<th>表现</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>点击与绘制的判定</td>
+<td>快速点击时偶发被识别为绘制</td>
+<td>采用"移动事件计数"判定，触屏设备事件频率高，判定不稳定</td>
+</tr>
+<tr>
+<td>语音连续使用</td>
+<td>连续多次使用后响应变慢</td>
+<td>语音识别实例未及时释放（已修复，待验证）</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>八、结论</h2>
+<h3>8.1 主要工作</h3>
+<p>本项目完成了一套语音驱动的实时修图系统，主要工作包括：</p>
+<ol>
+<li><strong>技术路线验证</strong>：通过五组实验证伪了"视觉大模型判断画面美观度"的路线，确立了"模型判断 + 规则计算"的设计基准</li>
+<li><strong>系统架构设计</strong>：将 9 个开源模型组织为四层结构，实现了按需调用、逐级降级的编排机制</li>
+<li><strong>功能实现</strong>：完成参数调节、滤镜切换、物体移除、背景虚化、超分辨率、人脸修复六类功能</li>
+<li><strong>交互设计</strong>：实现语音双轨识别、三级确认机制、编辑状态提示等交互保障</li>
+<li><strong>工程优化</strong>：通过三级检测筛选与面积分流，将端到端延迟控制在 2 秒左右，显存占用控制在 12.9 GB</li>
+</ol>
+<h3>8.2 核心结论</h3>
+<p><strong>"语音调控画面"这一交互方式在消费级硬件上是可行的。</strong></p>
+<p>系统在一张 24 GB 显卡上运行 9 个模型，用户说出一句话，画面在 2 秒内完成相应改变。这一结果说明该方向具备工程可行性，且硬件成本在可接受范围内。</p>
+<p><strong>但系统的适用场景有明显边界。</strong></p>
+<p>白墙、桌面等简单背景下，物体移除几乎无痕；复杂背景下效果显著下降。这一限制来自模型能力本身，而非工程实现。</p>
+<h3>8.3 后续工作方向</h3>
+<table>
+<thead>
+<tr>
+<th>方向</th>
+<th>具体内容</th>
+<th>预期收益</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>模型升级</strong></td>
+<td>将 SDXL Inpainting 替换为 Flux.1-Fill</td>
+<td>物体生成功能可用；但需解决显存冲突</td>
+</tr>
+<tr>
+<td><strong>人脸修复改进</strong></td>
+<td>引入 CodeFormer 的 fidelity 参数</td>
+<td>缓解过度美化问题</td>
+</tr>
+<tr>
+<td><strong>场景自适应</strong></td>
+<td>按背景复杂度自动选择处理策略</td>
+<td>减少用户判断负担（需解决阈值标定问题）</td>
+</tr>
+<tr>
+<td><strong>并发支持</strong></td>
+<td>引入任务队列与多进程</td>
+<td>支持多用户同时使用</td>
+</tr>
+<tr>
+<td><strong>交互完善</strong></td>
+<td>修复点击与绘制的判定问题</td>
+<td>提升操作稳定性</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2>附录：技术栈汇总</h2>
+<table>
+<thead>
+<tr>
+<th>环节</th>
+<th>模型</th>
+<th>显存占用</th>
+<th>单次耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>语音识别（兜底）</td>
+<td>faster-whisper medium</td>
+<td>1.5 GB</td>
+<td>1.5 s</td>
+</tr>
+<tr>
+<td>指令理解</td>
+<td>Qwen2.5-3B-Instruct</td>
+<td>6.2 GB</td>
+<td>0.5~1 s</td>
+</tr>
+<tr>
+<td>物体检测（快速）</td>
+<td>YOLOv8n</td>
+<td>0.1 GB</td>
+<td>30 ms</td>
+</tr>
+<tr>
+<td>物体检测（开放词表）</td>
+<td>GroundingDINO-tiny</td>
+<td>0.7 GB</td>
+<td>1.5 s</td>
+</tr>
+<tr>
+<td>精确分割</td>
+<td>SAM2-hiera-large</td>
+<td>1.7 GB</td>
+<td>0.2 s</td>
+</tr>
+<tr>
+<td>图像填补（小面积）</td>
+<td>LaMa</td>
+<td>0.3 GB</td>
+<td>0.5 s</td>
+</tr>
+<tr>
+<td>图像填补（大面积）</td>
+<td>SDXL Inpainting</td>
+<td>7.0 GB</td>
+<td>5 s</td>
+</tr>
+<tr>
+<td>超分辨率</td>
+<td>Real-ESRGAN x4plus</td>
+<td>0.1 GB</td>
+<td>5 s</td>
+</tr>
+<tr>
+<td>人脸修复</td>
+<td>GFPGAN v1.4</td>
+<td>0.3 GB</td>
+<td>3 s</td>
+</tr>
+<tr>
+<td><strong>合计</strong></td>
+<td></td>
+<td><strong>约 12.9 GB</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>
